@@ -4,7 +4,6 @@
   const { h, shuffle, fmt } = Q;
   const app = document.getElementById('app');
   const PREFIX = 'quizolandia-v1-';
-  const AVATARS = ['🦊', '🐼', '🐸', '🐙', '🦄', '🐯', '🐵', '🐧', '🐢', '🦁', '🐨', '🐰', '🐲', '🦉', '🐝', '🐳', '🦖', '🐷', '🐮', '🦋'];
   const DURATIONS = [2, 3, 5, 7, 10];
 
   // ---------- ekrany ----------
@@ -55,8 +54,8 @@
   const findMode = id => Q.modes.find(m => m.id === id);
   let me = loadMe();
   function loadMe() {
-    try { const v = JSON.parse(localStorage.getItem('qzl_me') || 'null'); if (v && v.name) return v; } catch (e) {}
-    return { name: '', avatar: Q.pick(AVATARS) };
+    try { const v = JSON.parse(localStorage.getItem('qzl_me') || 'null'); if (v && v.name) { if (!Q.skins.valid(v.avatar)) v.avatar = Q.skins.random(); return v; } } catch (e) {}
+    return { name: '', avatar: Q.skins.random() };
   }
   function saveMe() { try { localStorage.setItem('qzl_me', JSON.stringify(me)); } catch (e) {} }
 
@@ -399,7 +398,7 @@
     const toasts = h('div', { class: 'toasts' });
     screen(h('div', { class: 'game' },
       h('div', { class: 'g-bar' },
-        h('span', { class: 'g-me' }, o.me.avatar + ' ' + o.me.name),
+        h('span', { class: 'g-me' }, Q.skins.el(o.me.avatar), ' ' + o.me.name),
         h('span', { class: 'g-mode' }, o.mode.icon + ' ' + o.mode.name),
         h('span', { class: 'g-time' }, '⏱ ', timeEl),
         h('span', { class: 'g-score' }, scoreEl, ' ' + unit)
@@ -543,12 +542,12 @@
     const medals = ['🥇', '🥈', '🥉'];
     return h('div', { class: 'results' },
       h('div', { class: 'podium' }, order.map(i => h('div', { class: 'pod p' + (i + 1) + (top[i].name === myName ? ' mine' : '') },
-        h('div', { class: 'pod-ava' }, top[i].avatar),
+        h('div', { class: 'pod-ava' }, Q.skins.el(top[i].avatar)),
         h('div', { class: 'pod-name' }, top[i].name),
         h('div', { class: 'pod-score' }, fmt(top[i].score) + ' ' + unit),
         h('div', { class: 'pod-block' }, medals[i])))),
       ranking.length > 3 ? h('ol', { class: 'rank-list', start: '4' }, ranking.slice(3).map(p =>
-        h('li', { class: p.name === myName ? 'mine' : '' }, p.avatar + ' ' + p.name, h('b', {}, fmt(p.score))))) : null
+        h('li', { class: p.name === myName ? 'mine' : '' }, Q.skins.el(p.avatar), ' ' + p.name, h('b', {}, fmt(p.score))))) : null
     );
   }
 
@@ -603,7 +602,7 @@
       const ps = players();
       count.textContent = ps.length;
       startBtn.disabled = !ps.length;
-      list.replaceChildren(...(ps.length ? ps.map(p => h('button', { class: 'player-chip', title: 'Usuń z gry', onclick: () => kick(p) }, p.avatar + ' ' + p.name))
+      list.replaceChildren(...(ps.length ? ps.map(p => h('button', { class: 'player-chip', title: 'Usuń z gry', onclick: () => kick(p) }, Q.skins.el(p.avatar), ' ' + p.name))
         : [h('div', { class: 'waiting' }, h('span', { class: 'dots' }), 'Czekamy na graczy…')]));
     };
     view();
@@ -654,14 +653,14 @@
         const name = String(msg.name || '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Gracz';
         const taken = players().some(p => p.name.toLowerCase() === name.toLowerCase() && p.conn.peer !== conn.peer);
         if (taken) return send(conn, { t: 'refused', why: 'Nick „' + name + '” jest już zajęty — wybierz inny.' });
-        const avatar = AVATARS.includes(msg.avatar) ? msg.avatar : AVATARS[0];
+        const avatar = Q.skins.valid(msg.avatar) ? msg.avatar : Q.skins.random();
         S.players.set(conn.peer, { name, avatar, score: 0, conn });
         send(conn, { t: 'joined', name, quizTitle: quiz.title, modeName: mode.icon + ' ' + mode.name });
         if (S.phase === 'game') { if (S.world) S.world.join(conn.peer, { name, avatar }); send(conn, startMsg()); }
         redraw();
       } else if (msg.t === 'avatar') {
         const p = S.players.get(conn.peer);
-        if (p && S.phase === 'lobby' && AVATARS.includes(msg.avatar)) { p.avatar = msg.avatar; redraw(); }
+        if (p && S.phase === 'lobby' && Q.skins.valid(msg.avatar)) { p.avatar = msg.avatar; redraw(); }
       } else if (msg.t === 'score') {
         const p = S.players.get(conn.peer);
         if (p && S.phase === 'game' && !S.world) { p.score = Math.max(0, Math.min(1e12, Math.round(Number(msg.score) || 0))); redraw(); }
@@ -702,7 +701,7 @@
         const max = Math.max(1, ...r.map(p => p.score));
         board.replaceChildren(...r.map((p, i) => h('div', { class: 'board-row' },
           h('span', { class: 'board-pos' }, i + 1),
-          h('span', { class: 'board-ava' }, p.avatar),
+          h('span', { class: 'board-ava' }, Q.skins.el(p.avatar)),
           h('span', { class: 'board-name' }, p.name),
           h('span', { class: 'board-bar' }, h('i', { style: { width: (p.score / max * 100) + '%' } })),
           h('b', { class: 'board-score' }, fmt(p.score) + ' ' + unit))));
@@ -800,18 +799,26 @@
         S.phase = 'lobby';
         clearTimeout(S.to);
         me.name = msg.name;
-        const preview = h('div', { class: 'big-emoji bounce' }, me.avatar);
-        const avas = h('div', { class: 'avatars' });
-        const drawAvas = () => avas.replaceChildren(...AVATARS.map(a => h('button', {
-          class: 'ava' + (a === me.avatar ? ' on' : ''),
-          onclick: () => {
-            if (a === me.avatar) return;
-            me.avatar = a; saveMe();
-            preview.textContent = a;
-            drawAvas();
-            try { S.conn.send({ t: 'avatar', avatar: a }); } catch (e) {}
-          }
-        }, a)));
+        const preview = h('div', { class: 'skin-big bounce' }, Q.skins.el(me.avatar));
+        const avas = h('div', { class: 'avatars' }), cols = h('div', { class: 'skin-colors' });
+        const setSkin = a => {
+          if (a === me.avatar) return;
+          me.avatar = a; saveMe();
+          drawAvas();
+          try { S.conn.send({ t: 'avatar', avatar: a }); } catch (e) {}
+        };
+        const drawAvas = () => {
+          const now = Q.skins.parse(me.avatar);
+          preview.replaceChildren(Q.skins.el(me.avatar));
+          avas.replaceChildren(...Q.skins.list.map(id => h('button', {
+            class: 'ava' + (id === now.id ? ' on' : ''), title: Q.skins.name(id), 'aria-label': Q.skins.name(id),
+            onclick: () => { if (id !== now.id) setSkin(id); }
+          }, Q.skins.el(id === now.id ? me.avatar : id))));
+          cols.replaceChildren(...Q.skins.colors.map((c, k) => h('button', {
+            class: 'skin-color' + (k === now.color ? ' on' : ''), title: k ? 'Kolor ' + k : 'Kolor naturalny', 'aria-label': k ? 'Kolor ' + k : 'Kolor naturalny',
+            style: { background: c || Q.skins.natural(now.id) }, onclick: () => setSkin(Q.skins.make(now.id, k))
+          }, k ? null : '★')));
+        };
         drawAvas();
         screen(h('div', { class: 'join-box lobby-wait' },
           preview,
@@ -819,7 +826,9 @@
           h('p', { class: 'muted' }, String(msg.quizTitle || ''), ' · ', String(msg.modeName || '')),
           h('p', { class: 'waiting' }, h('span', { class: 'dots' }), 'Czekamy, aż host wystartuje…'),
           h('p', { class: 'label' }, 'Wybierz swój wygląd:'),
-          avas));
+          avas,
+          h('p', { class: 'label' }, 'I kolor:'),
+          cols));
       } else if (msg.t === 'start') {
         const mode = findMode(msg.modeId);
         if (!mode) { fail('Nie znam trybu gry „' + msg.modeId + '”. Odśwież stronę.'); return; }

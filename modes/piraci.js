@@ -213,7 +213,7 @@
     function fillBots() {
       const humans = all().filter(p => !p.bot).length;
       const want = !humans ? 0 : api.solo ? CFG.botsSolo + 1 : humans === 1 ? CFG.minPlayers : 0;
-      const names = ['Bot Kuba', 'Bot Ola', 'Bot Maks', 'Bot Zosia', 'Bot Tymek', 'Bot Iga'], av = ['🦜', '🦀', '🐢', '🦊', '🐙', '🦉'];
+      const names = ['Bot Kuba', 'Bot Ola', 'Bot Maks', 'Bot Zosia', 'Bot Tymek', 'Bot Iga'], av = ['kot', 'panda.8', 'robot', 'zaba', 'sowa.7', 'smok'];
       if (!want) all().forEach(p => { if (p.bot) { players.delete(p.id); if (p.carry) chestGone(); } });   // są prawdziwi gracze — boty znikają
       while (players.size < want) { add('bot' + botNo, { name: names[botNo % 6], avatar: av[botNo % 6] }, true); botNo++; }
     }
@@ -429,22 +429,17 @@
   }
   function drawMan(g, p, mine, time) {
     const x = p.rx, y = p.ry;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
     g.globalAlpha = p.shield && Math.floor(time / 130) % 2 ? 0.55 : 1;
     g.fillStyle = 'rgba(60,40,10,.25)'; g.beginPath(); g.ellipse(x, y + 18, 18, 6, 0, 0, 7); g.fill();
-    if (mine) { g.strokeStyle = '#fff'; g.lineWidth = 8; g.beginPath(); g.arc(x, y, 20, 0, 7); g.stroke(); g.strokeStyle = '#22a35a'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 23, 0, 7); g.stroke(); }
-    g.fillStyle = p.pirate ? '#2b2118' : '#ff7a00';
-    g.beginPath(); g.arc(x, y, 20, 0, 7); g.fill();
-    g.fillStyle = '#fff'; g.font = '700 23px ' + EMO; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(p.avatar, x, y + 2);
-    if (p.pirate) {                          // kapelusz pirata
-      g.fillStyle = '#c0282d'; g.beginPath(); g.moveTo(x - 24, y - 11); g.quadraticCurveTo(x, y - 40, x + 24, y - 11); g.quadraticCurveTo(x, y - 20, x - 24, y - 11); g.fill();
-    } else {                                 // kapelusz poszukiwacza
-      g.fillStyle = '#8a5a2b'; g.beginPath(); g.ellipse(x, y - 15, 23, 6, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(x, y - 20, 12, 10, 0, 3.14, 0); g.fill();
-    }
+    if (mine) { g.strokeStyle = '#fff'; g.lineWidth = 8; g.beginPath(); g.arc(x, y, 27, 0, 7); g.stroke(); g.strokeStyle = '#22a35a'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 27, 0, 7); g.stroke(); }
+    // pirat zawsze wygląda jak pirat, poszukiwacz — tak, jak sobie wybrał
+    const img = Q.skins.image(p.pirate ? 'pirat' : p.avatar);
+    if (img.complete && img.naturalWidth) g.drawImage(img, x - 25, y - 27, 50, 50);
     if (p.carry) drawChest(g, x, y - 40, 0.95);
     if (p.busy) { g.fillStyle = '#fff'; g.beginPath(); g.arc(x + 24, y - 30, 13, 0, 7); g.fill(); g.fillStyle = '#ff7a00'; g.font = '900 18px Nunito, sans-serif'; g.fillText('?', x + 24, y - 29); }
-    g.font = '900 14px Nunito, sans-serif'; g.lineWidth = 4; g.strokeStyle = '#fff'; g.lineJoin = 'round';
-    g.strokeText(p.name, x, y + 33); g.fillStyle = p.pirate ? '#8f1d22' : '#b84a00'; g.fillText(p.name, x, y + 33);
+    g.font = '900 14px Nunito, sans-serif'; g.lineWidth = 4; g.strokeStyle = p.pirate ? '#fff' : '#2b2118'; g.lineJoin = 'round';
+    g.strokeText(p.name, x, y + 34); g.fillStyle = p.pirate ? '#d81e2c' : '#fff'; g.fillText(p.name, x, y + 34);   // pirat: czerwony nick, poszukiwacz: biały
     g.globalAlpha = 1;
   }
   function drawWorld(g, chests, ps, mineN, time, big) {
@@ -478,12 +473,11 @@
     const cv = Q.h('canvas', { class: 'pi-host' }), info = Q.h('div', { class: 'pi-count' });
     el.append(info, cv);
     const pos = new Map();
-    let raf = 0, last = performance.now(), seen = '', chars = '';
+    let raf = 0, last = performance.now(), seen = '';
+    loadFont('☠');
     (function frame(t) {
       raf = requestAnimationFrame(frame);
       const s = get(), f = canvasFit(cv), g = cv.getContext('2d'), k = f.w / (W * T) * f.d;
-      const a = [...new Set(s.players.map(p => p.avatar))].sort().join('');
-      if (a !== chars || !ground) { chars = a; loadFont('☠' + a); }
       g.setTransform(k, 0, 0, k, 0, 0);
       drawWorld(g, s.chests, smooth(pos, s.players, Math.min(0.1, (t - last) / 1000)), 0, t, true);
       last = t;
@@ -518,7 +512,7 @@
 
     // --- samouczek: pytanie na początku gry, potem 5 animowanych plansz ---
     const man = (x, y, o) => Object.assign({ rx: x, ry: y, name: '', avatar: ctx.me.avatar, pirate: false }, o);
-    const foe = { name: 'Pirat', avatar: '🦜', pirate: true };
+    const foe = { name: 'Pirat', avatar: 'lis', pirate: true };
     const LESSONS = [
       { title: '🎮 Jak chodzić', text: 'Na komputerze: strzałki albo WASD. Na telefonie: przesuwaj palcem po mapie.',
         draw: (g, t) => drawMan(g, man(230 + Math.cos(t * 1.6) * 130, 95 + Math.sin(t * 3.2) * 38, { name: 'Ty' }), true, 0) },
@@ -615,12 +609,11 @@
       if (dead) return;
       if (m.k === 's') {
         chests = m.c;
-        others = m.p.map(a => { const i = names.get(a[0]) || ['?', '❔']; return { n: a[0], name: i[0], avatar: i[1], x: a[1], y: a[2], pirate: !!a[3], carry: !!a[4], shield: !!a[5], busy: !!a[6] }; });
+        others = m.p.map(a => { const i = names.get(a[0]) || ['?', 'lis']; return { n: a[0], name: i[0], avatar: i[1], x: a[1], y: a[2], pirate: !!a[3], carry: !!a[4], shield: !!a[5], busy: !!a[6] }; });
         const mine = others.find(p => p.n === self.n);
         self.carry = !!(mine && mine.carry);
       } else if (m.k === 'r') {
         names.clear(); m.p.forEach(a => names.set(a[0], [a[1], a[2]]));
-        loadFont('☠' + m.p.map(a => a[2]).join(''));
       } else if (m.k === 'c') ctx.setScore(m.coins);
       else if (m.k === 'msg') ctx.toast(m.text, m.kind);
       else if (m.k === 'tp') { self.x = m.x; self.y = m.y; }
@@ -708,7 +701,7 @@
       if (self.state === 'play' || self.state === 'pick') { dot(self.x, self.y, 5, '#fff'); dot(self.x, self.y, 3.5, '#22a35a'); }
     }
     setTimeout(() => hint.remove(), 14000);
-    loadFont('☠🦜' + ctx.me.avatar);
+    loadFont('☠');
     raf = requestAnimationFrame(frame);
     net.send({ k: 'hello' });
 
