@@ -56,7 +56,7 @@
   Q.arena({
     id: 'wieze', name: 'Wojna wież', icon: '🏰', color: '#b9793d', unit: 'pięter', size: [1200, 720], alone: 2,
     desc: 'Dobra odpowiedź: dokładasz piętra, strzelasz katapultą w cudzą wieżę albo stawiasz mur.',
-    turn: (w, p) => ({ full: p.shield >= CFG.maxShield ? 1 : 0, tall: w.others(p).some(x => x.score > 0) ? 1 : 0 }),
+    turn: (w, p) => ({ full: p.shield >= CFG.maxShield ? 1 : 0, tall: w.rivals(p).some(x => x.score > 0) ? 1 : 0 }),
     act(w, p, a) {
       if (a.id === 'wall') { p.shield = Math.min(CFG.maxShield, p.shield + 1); w.ev('wall', { a: p }); return { wall: 1 }; }
       if (a.id === 'shoot') {

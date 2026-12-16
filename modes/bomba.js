@@ -11,6 +11,14 @@
   }
   const held = (w, p) => w.bombs.find(b => b.p === p);
 
+  const bomb = (g, s, hot, t) => {
+    g.fillStyle = hot ? (Math.sin(t * 22) > 0 ? '#d81e2c' : '#2b2118') : '#2b2118'; g.beginPath(); g.arc(0, 0, s, 0, 7); g.fill(); g.fillRect(-s * 0.28, -s * 1.22, s * 0.56, s * 0.4);
+    g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(-s * 0.36, -s * 0.36, s * 0.2, 0, 7); g.fill();
+    g.strokeStyle = '#b9793d'; g.lineWidth = s * 0.14; g.beginPath(); g.moveTo(0, -s * 1.2); g.quadraticCurveTo(s * 0.3, -s * 1.8, s * 0.75, -s * 1.6); g.stroke();
+    g.fillStyle = pick(['#ffd93d', '#ff9a1f', '#fff']); g.save(); g.translate(s * 0.75, -s * 1.6); g.rotate(t * 9); g.beginPath(); for (let i = 0; i < 12; i++) { const q = i % 2 ? s * 0.18 : s * (0.38 + Math.random() * 0.2); g.lineTo(Math.cos(i * 0.5236) * q, Math.sin(i * 0.5236) * q); } g.fill(); g.restore();
+  };
+  Q.arena.art.bomb = bomb;                // rysunek używany też w samouczku
+
   Q.arena({
     id: 'bomba', name: 'Gorąca bomba', icon: '💣', color: '#d81e2c', unit: 'pkt', alone: 100,
     desc: 'Masz bombę? Odpowiedz dobrze i podaj ją rywalowi, zanim wybuchnie. Nikt nie wie, ile zostało czasu!',
@@ -26,7 +34,7 @@
         w.ev('boom', { a: b.p, n: lost }); w.hit(b.p, { type: 'boom', n: lost }); w.news('💥 BUM! ' + b.p.name + '  (-' + lost + ' pkt)');
       });
       if (n > 1 && w.bombs.length < Math.ceil(n / CFG.perBomb) && t >= w.nextBomb) {
-        const free = w.all().filter(p => !held(w, p) && p !== w.lastBoom), p = pick(free.length ? free : w.all().filter(x => !held(w, x)));
+        const can = w.all().filter(x => !held(w, x) && !w.busy(x)), free = can.filter(x => x !== w.lastBoom), p = pick(free.length ? free : can);
         if (p) { const b = { p: null, until: t + fuseMs() }; w.bombs.push(b); give(w, b, p); w.ev('drop', { a: p }); w.news('💣 Nowa bomba: ' + p.name); w.nextBomb = t + 2500; }
       }
     },
@@ -81,12 +89,6 @@
     },
     view(st, w) {
       const fly = new Set();                         // bomba w locie nie jest rysowana nad graczem
-      const bomb = (g, s, hot) => {
-        g.fillStyle = hot ? (Math.sin(st.t * 22) > 0 ? '#d81e2c' : '#2b2118') : '#2b2118'; g.beginPath(); g.arc(0, 0, s, 0, 7); g.fill(); g.fillRect(-s * 0.28, -s * 1.22, s * 0.56, s * 0.4);
-        g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(-s * 0.36, -s * 0.36, s * 0.2, 0, 7); g.fill();
-        g.strokeStyle = '#b9793d'; g.lineWidth = s * 0.14; g.beginPath(); g.moveTo(0, -s * 1.2); g.quadraticCurveTo(s * 0.3, -s * 1.8, s * 0.75, -s * 1.6); g.stroke();
-        g.fillStyle = pick(['#ffd93d', '#ff9a1f', '#fff']); g.save(); g.translate(s * 0.75, -s * 1.6); g.rotate(st.t * 9); g.beginPath(); for (let i = 0; i < 12; i++) { const q = i % 2 ? s * 0.18 : s * (0.38 + Math.random() * 0.2); g.lineTo(Math.cos(i * 0.5236) * q, Math.sin(i * 0.5236) * q); } g.fill(); g.restore();
-      };
       return {
         draw(g) {
           g.fillStyle = '#ffe9d2'; g.fillRect(-40, -40, 1280, 780);
@@ -99,16 +101,16 @@
             g.save(); if (b) g.translate(Math.sin(st.t * 40) * (hot ? 4 : 1.5), 0); st.man(g, p, m, { color: b ? '#d81e2c' : '#fff', edge: b ? '#fff' : '#2b2118' }); g.restore();
             if (p.shield) { g.fillStyle = '#ff7a00'; [-1, 1].forEach(s => { g.beginPath(); g.arc(m.x + s * m.size * 0.55, m.y + m.size * 0.16, m.size * 0.17, 0, 7); g.fill(); g.stroke(); }); }
             if (m.v.soot > 0) { m.v.soot -= st.dt; g.globalAlpha = Math.min(0.7, m.v.soot); g.fillStyle = '#2b2118'; g.beginPath(); g.arc(m.x, m.y, m.size * 0.55, 0, 7); g.fill(); g.globalAlpha = 1; }
-            if (b && !fly.has(b)) { g.save(); g.translate(m.x, m.y - m.size * 0.72); const z = 1 + Math.abs(Math.sin(st.t * (hot ? 12 : 5))) * (hot ? 0.3 : 0.12); g.scale(z, z); bomb(g, m.size * 0.27, hot); g.restore(); }
+            if (b && !fly.has(b)) { g.save(); g.translate(m.x, m.y - m.size * 0.72); const z = 1 + Math.abs(Math.sin(st.t * (hot ? 12 : 5))) * (hot ? 0.3 : 0.12); g.scale(z, z); bomb(g, m.size * 0.27, hot, st.t); g.restore(); }
           });
         },
         on(type, d) {
           const a = st.at(d.a), up = m => ({ x: m.x, y: m.y - m.size * 0.72 });
           if (type === 'boom') { st.boom(a.x, a.y, 110, BOOM, 760); st.shake(26); a.v.soot = 3; a.hop = 1; st.pop(a.x, a.y - 70, '-' + d.n, '#ff8a8a'); }
-          else if (type === 'drop') { const b = held(w, d.a); fly.add(b); st.fly({ x: a.x, y: -90 }, () => up(a), 600, g => bomb(g, 24), () => { fly.delete(b); st.shake(8); }, 0); }
+          else if (type === 'drop') { const b = held(w, d.a); fly.add(b); st.fly({ x: a.x, y: -90 }, () => up(a), 600, g => bomb(g, 24, false, st.t), () => { fly.delete(b); st.shake(8); }, 0); }
           else if (type === 'pass') {
             const b = st.at(d.b), x = held(w, d.back ? d.a : d.b); fly.add(x); a.hop = 1;
-            st.fly(up(a), () => up(b), 480, (g, e) => { g.rotate(e * 9); bomb(g, 22); }, () => { if (!d.back) { fly.delete(x); b.hop = 1; return; } st.boom(b.x, b.y, 14, ['#ff7a00', '#fff'], 240); st.pop(b.x, b.y - 60, 'Odbita!', '#ffd93d'); st.fly(up(b), () => up(a), 420, (g, e) => { g.rotate(-e * 9); bomb(g, 22); }, () => fly.delete(x), 170); }, 190);
+            st.fly(up(a), () => up(b), 480, (g, e) => { g.rotate(e * 9); bomb(g, 22, false, st.t); }, () => { if (!d.back) { fly.delete(x); b.hop = 1; return; } st.boom(b.x, b.y, 14, ['#ff7a00', '#fff'], 240); st.pop(b.x, b.y - 60, 'Odbita!', '#ffd93d'); st.fly(up(b), () => up(a), 420, (g, e) => { g.rotate(-e * 9); bomb(g, 22, false, st.t); }, () => fly.delete(x), 170); }, 190);
           } else if (type === 'cut') { w.bombs.forEach(b => { if (b.p !== d.a) { const m = st.at(b.p); st.pop(m.x, m.y - 80, 'Lont!', '#ffd93d'); st.boom(m.x, m.y - 60, 12, ['#ffd93d', '#fff'], 240); } }); }
         }
       };

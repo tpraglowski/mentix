@@ -20,8 +20,10 @@
       all: () => [...players.values()],
       byN: n => w.all().find(p => p.n === n) || null,
       others: p => w.all().filter(x => x !== p),
+      busy: p => p.busyTill > now(),                             // ogląda samouczek: nie wolno go atakować
+      rivals: p => w.all().filter(x => x !== p && !w.busy(x)),
       rank: () => w.all().sort((a, b) => b.score - a.score || a.n - b.n),
-      rival: (p, n) => { const r = w.byN(Number(n)); return r && r !== p ? r : pick(w.others(p)) || null; },   // zły numer = losowy rywal
+      rival: (p, n) => { const r = w.byN(Number(n)); return r && r !== p && !w.busy(r) ? r : pick(w.rivals(p)) || null; },   // zły numer = losowy rywal
       tell: (p, m) => { if (!p.bot) api.send(p.id, m); },
       set(p, v) {
         v = clamp(Math.round(v), 0, 1e9);
@@ -33,13 +35,13 @@
       add: (p, d) => w.set(p, p.score + d),
       move(from, to, n) { n = Math.min(from.score, Math.max(0, Math.round(n))); w.add(from, -n); w.add(to, n); return n; },
       say: (p, text, kind) => w.tell(p, { k: 'msg', text, kind }),
-      hit: (p, m) => w.tell(p, Object.assign({ k: 'hit' }, m)),
+      hit: (p, m) => w.busy(p) || w.tell(p, Object.assign({ k: 'hit' }, m)),
       ev: (type, d) => hooks.forEach(f => { try { f(type, d || {}); } catch (e) { console.error(e); } }),
       news: text => w.ev('news', text),
       block(p) { if (p.shield > 0) { p.shield--; return true; } return false; },
       // blokada gracza (lód, klatka); po niej chwila spokoju, żeby nikt nie stał w miejscu bez końca
       stun(p, kind, ms, from) {
-        if (p.calm > now()) return false;
+        if (p.calm > now() || w.busy(p)) return false;
         p.stun = now() + ms; p.calm = p.stun + 7000; p.botT = Math.max(p.botT, p.stun + 1500);
         w.hit(p, { type: 'trap', kind, ms, from: from ? from.name : '' });
         return true;
@@ -49,15 +51,15 @@
     if (def.setup) def.setup(w);
 
     function add(id, info, bot) {
-      const p = { id, n: nextN++, name: info.name, avatar: info.avatar, bot: !!bot, score: 0, shield: 0, stun: 0, calm: 0, turn: null, lastOk: 0, botT: now() + randInt(9000, 15000), sent: '' };
+      const p = { id, n: nextN++, name: info.name, avatar: info.avatar, bot: !!bot, score: 0, shield: 0, stun: 0, calm: 0, busyFrom: 0, busyTill: 0, turn: null, lastOk: 0, botT: now() + randInt(9000, 15000), sent: '' };
       players.set(id, p);
       def.init && def.init(w, p);
       return p;
     }
     function step() {
       if (stopped) return;
-      const t = now();
-      w.all().forEach(p => {
+      const t = now(), wait = api.solo && w.all().some(w.busy);       // solo: świat czeka, aż skończysz samouczek
+      if (!wait) w.all().forEach(p => {
         if (!p.bot || t < p.botT) return;
         p.botT = t + randInt(5500, 11000);
         if (!w.others(p).length || Math.random() < 0.2) return;      // boty też czasem się mylą
@@ -66,7 +68,7 @@
         def.act(w, p, a || {});
         p.turn = null;
       });
-      if (def.tick) def.tick(w);
+      if (def.tick && !wait) def.tick(w);
       w.rank().forEach((p, i, all) => {                              // pasek gracza: tylko gdy coś się zmieniło
         if (p.bot) return;
         const m = Object.assign({ k: 'me', r: i + 1, of: all.length, s: p.shield }, def.me ? def.me(w, p) : null), j = JSON.stringify(m);
@@ -86,16 +88,23 @@
         const p = players.get(id);
         if (!p || stopped) return;
         if (m.k === 'hello') { p.sent = ''; w.tell(p, { k: 'you', n: p.n }); w.tell(p, { k: 'c', v: p.score }); }
-        else if (m.k === 'ok') {
+        else if (m.k === 'tut') {                                      // samouczek: raz na grę, najwyżej 90 s ochrony
           const t = now();
-          if (p.turn || t - p.lastOk < 500 || !w.others(p).length && def.needRival !== false) {
+          if (m.on) { if (!p.busyFrom) { p.busyFrom = t; p.busyTill = api.solo ? Infinity : t + 90000; } }
+          else if (p.busyTill) {
+            p.busyTill = 0;
+            if (api.solo) { const d = t - p.busyFrom; w.all().forEach(x => { x.botT += d; }); if (w.nextBomb) w.nextBomb += d; }
+          }
+        } else if (m.k === 'ok') {
+          const t = now();
+          if (p.turn || t - p.lastOk < 500 || !w.rivals(p).length && def.needRival !== false) {
             if (!p.turn && t - p.lastOk >= 500) w.add(p, def.alone || 0);
             p.lastOk = t; p.turn = null;
             return w.tell(p, { k: 'turn', no: 1 });
           }
           p.lastOk = t;
           p.turn = def.turn(w, p, clamp(Number(m.ms) || 15000, 300, 60000)) || {};
-          w.tell(p, Object.assign({ k: 'turn', list: w.rank().filter(x => x !== p).map(x => [x.n, x.name, x.avatar, x.score, x.shield > 0 && !def.secret ? 1 : 0]) }, p.turn));
+          w.tell(p, Object.assign({ k: 'turn', list: w.rank().filter(x => x !== p && !w.busy(x)).map(x => [x.n, x.name, x.avatar, x.score, x.shield > 0 && !def.secret ? 1 : 0]) }, p.turn));
         } else if (m.k === 'act') {
           if (!p.turn) return w.tell(p, { k: 'res', no: 1 });
           let r = null;
@@ -276,6 +285,11 @@
     });
     net.send({ k: 'hello' });
     (async () => {
+      if (Q.tutorial) {
+        ctx.pause(true); net.send({ k: 'tut', on: 1 });
+        await Q.tutorial(ui, def);
+        ctx.pause(false); net.send({ k: 'tut', on: 0 });
+      }
       while (!dead) {
         const a = await ctx.ask();
         if (dead) return;
@@ -307,4 +321,5 @@
     });
   };
   Q.arena.clamp = clamp;
+  Q.arena.art = {};                              // rysunki wspólne dla trybów i samouczka
 })();

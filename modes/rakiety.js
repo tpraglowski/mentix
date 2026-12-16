@@ -18,6 +18,15 @@
     return pick(back > 0.6 ? ['turbo', 'hole', 'hole', 'ufo', 'ufo', 'swap', 'swap', 'meteor'] : ['turbo', 'turbo', 'shield', 'meteor', 'meteor', 'hole', 'ufo', 'swap']);
   }
 
+  const rocket = (g, s, flame) => {               // rakieta leci w prawo, środek w (0, 0)
+    g.fillStyle = '#ff9a1f'; g.beginPath(); g.moveTo(-s * 0.62, -s * 0.2); g.quadraticCurveTo(-s * (0.8 + flame), 0, -s * 0.62, s * 0.2); g.fill();
+    g.fillStyle = '#ffe98a'; g.beginPath(); g.moveTo(-s * 0.62, -s * 0.1); g.quadraticCurveTo(-s * (0.7 + flame * 0.6), 0, -s * 0.62, s * 0.1); g.fill();
+    g.fillStyle = '#ff7a00'; g.beginPath(); g.moveTo(-s * 0.6, -s * 0.55); g.lineTo(-s * 0.2, -s * 0.3); g.lineTo(-s * 0.2, s * 0.3); g.lineTo(-s * 0.6, s * 0.55); g.lineTo(-s * 0.5, 0); g.fill();
+    g.fillStyle = '#f4f1ff'; g.beginPath(); g.moveTo(s * 1.05, 0); g.quadraticCurveTo(s * 0.6, -s * 0.5, -s * 0.6, -s * 0.34); g.lineTo(-s * 0.6, s * 0.34); g.quadraticCurveTo(s * 0.6, s * 0.5, s * 1.05, 0); g.fill();
+    g.fillStyle = '#ff7a00'; g.beginPath(); g.moveTo(s * 1.05, 0); g.quadraticCurveTo(s * 0.84, -s * 0.25, s * 0.62, -s * 0.31); g.lineTo(s * 0.62, s * 0.31); g.quadraticCurveTo(s * 0.84, s * 0.25, s * 1.05, 0); g.fill();
+  };
+  Q.arena.art.rocket = rocket;                // rysunek używany też w samouczku
+
   Q.arena({
     id: 'rakiety', name: 'Wyścig rakiet', icon: '🚀', color: '#5b3fd6', unit: 'km', size: [1200, 720], alone: 150,
     desc: 'Szybka odpowiedź = dalszy lot. Każda daje też niespodziankę: meteor, UFO, czarną dziurę…',
@@ -29,7 +38,7 @@
       return { km, item };
     },
     act(w, p, a) {
-      const item = p.turn.item, r = w.rank(), i = r.indexOf(p);
+      const item = p.turn.item, r = w.rank().filter(x => x === p || !w.busy(x)), i = r.indexOf(p);
       if (item === 'turbo') { w.add(p, CFG.turbo); w.ev('go', { a: p, km: CFG.turbo, turbo: 1 }); return { ok: '+' + CFG.turbo + ' km' }; }
       if (item === 'shield') { p.shield++; w.ev('shield', { a: p }); return { ok: 'Tarcza włączona' }; }
       if (item === 'meteor') {
@@ -92,13 +101,6 @@
     view(st, w) {
       const stars = Array.from({ length: 130 }, () => [Math.random() * 1200, Math.random() * 720, 0.5 + Math.random() * 2.4]);
       let top = 1200;
-      const rocket = (g, s, flame) => {               // rakieta leci w prawo, środek w (0, 0)
-        g.fillStyle = '#ff9a1f'; g.beginPath(); g.moveTo(-s * 0.62, -s * 0.2); g.quadraticCurveTo(-s * (0.8 + flame), 0, -s * 0.62, s * 0.2); g.fill();
-        g.fillStyle = '#ffe98a'; g.beginPath(); g.moveTo(-s * 0.62, -s * 0.1); g.quadraticCurveTo(-s * (0.7 + flame * 0.6), 0, -s * 0.62, s * 0.1); g.fill();
-        g.fillStyle = '#ff7a00'; g.beginPath(); g.moveTo(-s * 0.6, -s * 0.55); g.lineTo(-s * 0.2, -s * 0.3); g.lineTo(-s * 0.2, s * 0.3); g.lineTo(-s * 0.6, s * 0.55); g.lineTo(-s * 0.5, 0); g.fill();
-        g.fillStyle = '#f4f1ff'; g.beginPath(); g.moveTo(s * 1.05, 0); g.quadraticCurveTo(s * 0.6, -s * 0.5, -s * 0.6, -s * 0.34); g.lineTo(-s * 0.6, s * 0.34); g.quadraticCurveTo(s * 0.6, s * 0.5, s * 1.05, 0); g.fill();
-        g.fillStyle = '#ff7a00'; g.beginPath(); g.moveTo(s * 1.05, 0); g.quadraticCurveTo(s * 0.84, -s * 0.25, s * 0.62, -s * 0.31); g.lineTo(s * 0.62, s * 0.31); g.quadraticCurveTo(s * 0.84, s * 0.25, s * 1.05, 0); g.fill();
-      };
       return {
         draw(g) {
           const bg = g.createLinearGradient(0, 0, 1200, 720); bg.addColorStop(0, '#1b1147'); bg.addColorStop(1, '#40218c'); g.fillStyle = bg; g.fillRect(-40, -40, 1280, 800);

@@ -11,13 +11,15 @@
   function recount(w) { const c = {}; w.grid.forEach(n => { c[n] = (c[n] || 0) + 1; }); w.all().forEach(p => w.set(p, c[p.n] || 0)); }
   function paint(w, p, x, y, lost) {                // jedno pole; zamków nie da się zamalować
     const i = idx(x, y), was = w.grid[i];
-    if (was === p.n || w.castle.has(i)) return false;
+    if (was === p.n || w.castle.has(i) || (was && w.others(p).some(o => o.n === was && w.busy(o)))) return false;
     if (was) lost[was] = (lost[was] || 0) + 1;
     w.grid[i] = p.n;
     if (w.stars.delete(i)) { w.ev('star', { x, y, a: p }); zone(x, y).forEach(([a, b]) => paint(w, p, a, b, lost)); }
     return true;
   }
   function stars(w) { for (let k = 0; w.stars.size < CFG.stars && k < 60; k++) { const i = randInt(0, GW * GH - 1); if (!w.castle.has(i)) w.stars.add(i); } }
+
+  Q.arena.art.col = col;
 
   Q.arena({
     id: 'kolory', name: 'Wojna kolorów', icon: '🎨', color: '#22a35a', unit: 'pól', size: [1200, 750], needRival: false,
@@ -37,7 +39,7 @@
     leave(w, p) { w.castle.delete(p.home); w.grid = w.grid.map(n => (n === p.n ? 0 : n)); recount(w); },
     turn(w, p, ms) {
       const bomb = Math.random() < CFG.bombChance, fast = !bomb && ms < CFG.fastMs;
-      return { g: w.grid.slice(), home: p.home, cs: [...w.castle].map(([i, n]) => { const o = w.byN(n); return [i, n, o ? o.avatar : 'lis']; }), st: [...w.stars], bomb: bomb ? 1 : 0, num: bomb ? 1 : CFG.paint + (fast ? 1 : 0), fast: fast ? 1 : 0 };
+      return { lk: w.others(p).filter(w.busy).map(o => o.n), g: w.grid.slice(), home: p.home, cs: [...w.castle].map(([i, n]) => { const o = w.byN(n); return [i, n, o ? o.avatar : 'lis']; }), st: [...w.stars], bomb: bomb ? 1 : 0, num: bomb ? 1 : CFG.paint + (fast ? 1 : 0), fast: fast ? 1 : 0 };
     },
     act(w, p, a) {
       const lost = {}; let done = 0;
@@ -65,7 +67,7 @@
     },
     strip: ui => [ui.n ? h('span', { class: 'ar-tag' }, h('i', { class: 'ko-dot', style: { background: col(ui.n) } }), 'Twój kolor') : null],
     choose: (ui, t) => new Promise(done => {
-      const n = ui.n, g = t.g.slice(), castle = new Map(t.cs.map(c => [c[0], c])), star = new Set(t.st), took = [], fresh = new Map();
+      const n = ui.n, g = t.g.slice(), castle = new Map(t.cs.map(c => [c[0], c])), star = new Set(t.st), lock = new Set(t.lk), took = [], fresh = new Map();
       const cv = h('canvas', { class: 'ko-map' }), left = h('b', {}, t.num), ok = h('button', { class: 'btn big', onclick: () => end() }, 'Gotowe');
       const o = ui.over('wide ko', h('h2', {}, t.bomb ? '💥 Bomba farby! Maluje 3 na 3 pola' : '🎨 Maluj obok swoich pól!'),
         h('p', { class: 'ko-info' }, t.bomb ? 'Dotknij miejsca przy swoich polach.' : (t.fast ? 'Szybka odpowiedź, masz dodatkową farbę! ' : '') + 'Zostało farby: ', t.bomb ? null : left), cv, h('p', { class: 'muted small' }, 'Przeciągnij mapę, żeby ją przesunąć. Gwiazdka maluje pola dookoła.'), ok);
@@ -75,7 +77,7 @@
       let sx = 0, sy = 0, c = 0; g.forEach((v, i) => { if (v === n) { sx += i % GW + 0.5; sy += Math.floor(i / GW) + 0.5; c++; } });
       const lim = (v, view, full) => (view >= full ? (full - view) / 2 : Q.arena.clamp(v, 0, full - view));
       let ox = lim(sx / c * T - W / 2, W, GW * T), oy = lim(sy / c * T - H / 2, H, GH * T), drag = null, raf = 0, over = false;
-      const free = (x, y) => { const i = idx(x, y); return inside(x, y) && g[i] !== n && !castle.has(i) && near(g, n, x, y); };
+      const free = (x, y) => { const i = idx(x, y); return inside(x, y) && g[i] !== n && !castle.has(i) && !lock.has(g[i]) && near(g, n, x, y); };
       const end = () => { if (over) return; over = true; ok.disabled = true; cancelAnimationFrame(raf); draw(performance.now()); setTimeout(() => { o.remove(); done({ t: took }); }, 350); };
       function draw(now) {
         const q = cv.getContext('2d'); q.setTransform(d, 0, 0, d, 0, 0); q.fillStyle = '#fff6ea'; q.fillRect(0, 0, W, H); q.translate(-ox, -oy);
@@ -89,7 +91,7 @@
         }
       }
       (function loop(now) { if (over || ui.dead) return; raf = requestAnimationFrame(loop); draw(now || performance.now()); })(performance.now());
-      const set = (x, y) => { const i = idx(x, y); if (g[i] === n || castle.has(i)) return; g[i] = n; fresh.set(i, performance.now()); if (star.delete(i)) zone(x, y).forEach(([a, b]) => set(a, b)); };
+      const set = (x, y) => { const i = idx(x, y); if (g[i] === n || castle.has(i) || lock.has(g[i])) return; g[i] = n; fresh.set(i, performance.now()); if (star.delete(i)) zone(x, y).forEach(([a, b]) => set(a, b)); };
       cv.onpointerdown = e => { try { cv.setPointerCapture(e.pointerId); } catch (x) {} drag = { x: e.clientX, y: e.clientY, ox, oy, far: 0 }; };
       cv.onpointermove = e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.far = Math.max(drag.far, Math.hypot(dx, dy)); if (drag.far > 9) { ox = lim(drag.ox - dx, W, GW * T); oy = lim(drag.oy - dy, H, GH * T); } };
       cv.onpointercancel = () => { drag = null; };

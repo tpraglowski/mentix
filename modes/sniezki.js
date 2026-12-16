@@ -50,7 +50,7 @@
     act(w, p, a) {
       if (a.id === 'igloo') { p.shield = Math.min(CFG.maxShield, p.shield + 1); w.ev('igloo', { a: p }); return { igloo: 1 }; }
       if (a.id === 'big' && p.turn.big) {
-        const hit = Q.shuffle(w.others(p)).slice(0, 3).map(r => throwAt(w, p, r, 0.75, true));
+        const hit = Q.shuffle(w.rivals(p)).slice(0, 3).map(r => throwAt(w, p, r, 0.75, true));
         w.news('🏔️ LAWINA! Rzuca: ' + p.name);
         return { big: 1, n: hit.reduce((s, x) => s + (x.n || 0), 0), who: hit.filter(x => x.n != null).map(x => x.who).join(', ') };
       }

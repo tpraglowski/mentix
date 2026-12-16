@@ -13,12 +13,19 @@
     } }, h('span', { class: 'ar-ic' }, s.icon), h('b', {}, s.name)))));
   });
 
+  const pot = (g, i, x, y, s) => {               // waza, posąg, kaktus
+    if (i === 0) { g.fillStyle = '#d9773a'; g.beginPath(); g.ellipse(x, y, s * 0.36, s * 0.42, 0, 0, 7); g.fill(); g.fillRect(x - s * 0.17, y - s * 0.58, s * 0.34, s * 0.24); g.fillStyle = '#ffc56b'; g.fillRect(x - s * 0.34, y - s * 0.06, s * 0.68, s * 0.1); }
+    else if (i === 1) { g.fillStyle = '#9a93b0'; g.beginPath(); g.roundRect(x - s * 0.28, y - s * 0.58, s * 0.56, s, 8); g.fill(); g.fillStyle = '#5c5577'; g.fillRect(x - s * 0.2, y - s * 0.32, s * 0.14, s * 0.08); g.fillRect(x + s * 0.06, y - s * 0.32, s * 0.14, s * 0.08); g.fillRect(x - s * 0.13, y + s * 0.06, s * 0.26, s * 0.07); }
+    else { g.strokeStyle = '#4fa36b'; g.lineWidth = s * 0.24; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y + s * 0.34); g.lineTo(x, y - s * 0.42); g.stroke(); g.lineWidth = s * 0.15; g.beginPath(); g.moveTo(x, y + s * 0.06); g.lineTo(x + s * 0.3, y); g.lineTo(x + s * 0.3, y - s * 0.22); g.moveTo(x, y - s * 0.06); g.lineTo(x - s * 0.28, y - s * 0.12); g.lineTo(x - s * 0.28, y - s * 0.3); g.stroke(); g.lineCap = 'butt'; }
+  };
+  Q.arena.art.pot = pot;                // rysunek używany też w samouczku
+
   Q.arena({
     id: 'zlodzieje', name: 'Złodzieje', icon: '🕵️', color: '#3a2f6b', unit: 'monet', secret: true, alone: 150,
     desc: 'Ukryj skarb, zastaw pułapkę i okradaj innych. Zgadniesz kryjówkę czy wpadniesz do klatki?',
     init(w, p) { shuffleHome(p); },
     me: (w, p) => ({ g: p.gold, t: p.trap }),
-    turn(w, p) { w.add(p, CFG.good); return { rich: w.others(p).some(x => x.score > 0) ? 1 : 0 }; },
+    turn(w, p) { w.add(p, CFG.good); return { rich: w.rivals(p).some(x => x.score > 0) ? 1 : 0 }; },
     act(w, p, a) {
       if (a.id === 'hide') { p.gold = spot(a.g); p.trap = spot(a.t) === p.gold ? (p.gold + 1) % 3 : spot(a.t); w.add(p, CFG.good); w.ev('hide', { a: p }); return { hide: 1 }; }
       if (a.id === 'rob') {
@@ -77,11 +84,6 @@
     },
     view(st, w) {
       const stars = Array.from({ length: 80 }, () => [Math.random() * 1200, Math.random() * 300, Math.random() * 6]);
-      const pot = (g, i, x, y, s) => {               // waza, posąg, kaktus
-        if (i === 0) { g.fillStyle = '#d9773a'; g.beginPath(); g.ellipse(x, y, s * 0.36, s * 0.42, 0, 0, 7); g.fill(); g.fillRect(x - s * 0.17, y - s * 0.58, s * 0.34, s * 0.24); g.fillStyle = '#ffc56b'; g.fillRect(x - s * 0.34, y - s * 0.06, s * 0.68, s * 0.1); }
-        else if (i === 1) { g.fillStyle = '#9a93b0'; g.beginPath(); g.roundRect(x - s * 0.28, y - s * 0.58, s * 0.56, s, 8); g.fill(); g.fillStyle = '#5c5577'; g.fillRect(x - s * 0.2, y - s * 0.32, s * 0.14, s * 0.08); g.fillRect(x + s * 0.06, y - s * 0.32, s * 0.14, s * 0.08); g.fillRect(x - s * 0.13, y + s * 0.06, s * 0.26, s * 0.07); }
-        else { g.strokeStyle = '#4fa36b'; g.lineWidth = s * 0.24; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y + s * 0.34); g.lineTo(x, y - s * 0.42); g.stroke(); g.lineWidth = s * 0.15; g.beginPath(); g.moveTo(x, y + s * 0.06); g.lineTo(x + s * 0.3, y); g.lineTo(x + s * 0.3, y - s * 0.22); g.moveTo(x, y - s * 0.06); g.lineTo(x - s * 0.28, y - s * 0.12); g.lineTo(x - s * 0.28, y - s * 0.3); g.stroke(); g.lineCap = 'butt'; }
-      };
       const away = new Set();
       const place = (m, i) => ({ x: m.x + (i - 1) * m.size * 0.62, y: m.y + m.size * 0.95 });
       return {
