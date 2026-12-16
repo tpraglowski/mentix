@@ -369,3 +369,8 @@ body.dash main { max-width: 1000px; width: 100%; }
 .skin-colors { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
 .skin-color { width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 3px solid var(--line); color: var(--ink); line-height: 1; }
 .skin-color.on { border-color: var(--ink); box-shadow: 0 0 0 3px #fff inset; }
+
+/* Odkrywaj: kategorie zestawów */
+.cat-chips { margin: 12px 0 14px; } .cat-chips .chip small { opacity: .7; font-weight: 800; } .cat-chips .chip:hover { border-color: var(--or); } .cat-chips .chip.on .emo { color: inherit; }
+.cat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 22px; } .cat-head h3 { margin: 0; font-size: 1.35rem; }
+@media (max-width: 640px) { .cat-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 8px; } .cat-chips .chip { white-space: nowrap; flex: none; } }

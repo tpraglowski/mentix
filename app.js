@@ -276,6 +276,7 @@
   const emptyBox = (icon, text, sub, action) => h('div', { class: 'empty' },
     h('div', { class: 'big-emoji' }, icon), h('p', {}, text), sub ? h('p', { class: 'muted' }, sub) : null, action);
 
+  let discoverCat = '';                       // wybrana kategoria zostaje po powrocie z gry
   function discover() {
     let all = [];
     const local = () => Q.quizzes.all().filter(q => q.questions && q.questions.length && q.visibility !== 'private');
@@ -296,16 +297,34 @@
       console.warn('MENTIX listPublic:', e);
       if (grid.isConnected) status.textContent = '⚠️ Nie udało się wczytać publicznych zestawów innych graczy (' + (e.code || e.message) + ').';
     });
+    const flat = s => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const cats = Q.sets.cats.concat({ id: 'gracze', name: 'Zestawy graczy', icon: '👥' }), chips = h('div', { class: 'chips cat-chips' });
+    const catOf = q => (q.builtin && q.cat) || 'gracze', nameOf = id => cats.find(c => c.id === id).name;
+    const setCat = id => { discoverCat = id; search.value = ''; draw(); window.scrollTo({ top: 0 }); };
     const draw = () => {
-      const t = search.value.trim().toLowerCase();
-      const list = all.filter(q => !t || titleOf(q).toLowerCase().includes(t));
-      grid.replaceChildren(...(list.length ? list.map(q => setCard(q)) : [h('p', { class: 'muted' }, 'Nic nie znaleziono.')]));
+      const words = flat(search.value).split(/\s+/).filter(Boolean), by = id => all.filter(q => catOf(q) === id);
+      chips.replaceChildren(...[{ id: '', name: 'Wszystkie', icon: '✨' }].concat(cats).filter(c => !c.id || by(c.id).length).map(c =>
+        h('button', { class: 'chip' + (!words.length && discoverCat === c.id ? ' on' : ''), onclick: () => setCat(c.id) }, c.icon + ' ' + c.name + ' ', h('small', {}, c.id ? by(c.id).length : all.length))));
+      const on = chips.querySelector('.on'); if (on) chips.scrollLeft = on.offsetLeft - chips.offsetLeft - 20;   // telefon: pasek przewija się do wybranej
+      if (words.length || (discoverCat && by(discoverCat).length)) {          // szukanie albo jedna kategoria
+        const list = words.length ? all.filter(q => { const t = flat(titleOf(q) + ' ' + q.desc + ' ' + nameOf(catOf(q))); return words.every(w => t.includes(w)); }) : by(discoverCat);
+        grid.className = 'set-grid';
+        grid.replaceChildren(...(list.length ? list.map(q => setCard(q)) : [h('p', { class: 'muted' }, 'Nic nie znaleziono.')]));
+        return;
+      }
+      grid.className = 'cat-list';                                            // wszystko: po kilka z każdej kategorii
+      grid.replaceChildren(...cats.filter(c => by(c.id).length).map(c => {
+        const list = by(c.id);
+        return h('section', {}, h('div', { class: 'cat-head' }, h('h3', {}, c.icon + ' ' + c.name), list.length > 4 ? btn('Zobacz wszystkie (' + list.length + ')', () => setCat(c.id), 'small ghost') : null),
+          h('div', { class: 'set-grid' }, list.slice(0, 4).map(q => setCard(q))));
+      }));
     };
     search.oninput = draw;
     draw();
     dash('odkrywaj',
       h('div', { class: 'page-head' }, h('h2', {}, 'Odkrywaj'), search),
       h('p', { class: 'muted' }, 'Wybierz zestaw pytań — zagraj solo albo zahostuj grę dla znajomych.'),
+      chips,
       status,
       grid,
       h('p', { class: 'foot muted' }, 'Tryby gry: ', Q.modes.map(m => m.icon + ' ' + m.name).join(' · ')));
