@@ -111,7 +111,7 @@
       tell(p, { k: 'c', coins: n });
     }
     const doubled = c => Math.max(c * 2, c + CFG.minDouble);
-    const sendYou = (p, why) => tell(p, { k: 'you', n: p.n, team: p.team, state: p.state, x: Math.round(p.x), y: Math.round(p.y), why: why || '' });
+    const sendYou = (p, why, quick) => tell(p, { quick: !!quick, k: 'you', n: p.n, team: p.team, state: p.state, x: Math.round(p.x), y: Math.round(p.y), why: why || '' });
     const roster = () => everyone({ k: 'r', p: all().map(p => [p.n, p.name, p.avatar]) });
 
     // --- skrzynie ---
@@ -152,7 +152,10 @@
       setCoins(p, r.apply(p.coins));
       if (r.dynamite) changeTeam(p, 'p', '🧨 Dynamit wyrzucił Cię do drużyny piratów!');
       else if (p.team === 'p') changeTeam(p, 's', '🎉 Skarb jest na statku — zostajesz poszukiwaczem!');
-      else { p.state = 'play'; p.shield = now() + CFG.shieldPick; sendYou(p); }
+      else {                                 // po skrzynce: pytanie, potem powrót w to samo miejsce
+        p.back = { x: p.x, y: p.y }; p.state = 'quiz'; p.botT = now() + Q.randInt(2500, 5000); p.path = null;
+        sendYou(p, '', true);
+      }
     }
 
     // --- drużyny ---
@@ -160,6 +163,7 @@
     function changeTeam(p, t, why, dontDraft) {
       if (p.offer) { tell(p, { k: 'res', id: p.offer.id, cancel: true }); p.offer = null; }
       if (p.carry) { p.carry = false; chestGone(); }
+      p.back = null;
       p.team = t; p.state = 'quiz'; p.botT = now() + Q.randInt(3000, 7000); p.path = null;
       sendYou(p, why);
       keepBoth(p, dontDraft);
@@ -175,13 +179,16 @@
     }
     function spawn(p) {
       let c;
-      if (p.team === 'p') c = { x: Q.pick([2.5, 3.5]) * T, y: Q.randInt(13, 14) * T + 25 };
+      const back = p.back;
+      p.back = null;
+      if (back) c = back;
+      else if (p.team === 'p') c = { x: Q.pick([2.5, 3.5]) * T, y: Q.randInt(13, 14) * T + 25 };
       else {
         const ps = team('p').filter(x => x.state === 'play');
         let bd = -1;
         for (let i = 0; i < 10; i++) { const t = mid(Q.pick(LAND)); const d = Math.min(600, ...ps.map(x => dist(x, t))); if (d > bd) { bd = d; c = t; } }
       }
-      p.x = c.x; p.y = c.y; p.state = 'play'; p.shield = now() + CFG.shieldSpawn; p.movedAt = now(); p.path = null;
+      p.x = c.x; p.y = c.y; p.state = 'play'; p.shield = now() + (back ? CFG.shieldPick : CFG.shieldSpawn); p.movedAt = now(); p.path = null;
       sendYou(p);
     }
 
@@ -508,7 +515,7 @@
     const LESSONS = [
       { title: '🎮 Jak chodzić', text: 'Na komputerze: strzałki albo WASD. Na telefonie: przesuwaj palcem po mapie.',
         draw: (g, t) => drawMan(g, man(230 + Math.cos(t * 1.6) * 130, 95 + Math.sin(t * 3.2) * 38, { name: 'Ty' }), true, 0) },
-      { title: '📦 Zbieraj skrzynie', text: 'Wejdź w skrzynię i wybierz 1 z 3 zakrytych opcji. Wygrywa ten, kto ma najwięcej monet. Uwaga na dynamit: wyrzuca Cię do piratów!',
+      { title: '📦 Zbieraj skrzynie', text: 'Wejdź w skrzynię i wybierz 1 z 3 zakrytych opcji. Potem odpowiedz na pytanie i wracasz na mapę. Wygrywa ten, kto ma najwięcej monet. Uwaga na dynamit: wyrzuca Cię do piratów!',
         draw: (g, t) => { const k = t % 3; if (k < 1.5) drawChest(g, 300, 95, 1.6); else big(g, '+100', 300, 80 - (k - 1.5) * 18, '#22a35a'); drawMan(g, man(90 + Math.min(1, k / 1.5) * 170, 95, { name: 'Ty' }), true, 0); } },
       { title: '☠️ Uciekaj przed piratami', text: 'Jak pirat Cię dotknie, sam stajesz się piratem. Potem odpowiadasz na pytanie i wracasz na mapę.',
         draw: (g, t) => { const k = t % 3.2, c = Math.min(1, k / 1.8); drawMan(g, man(50 + c * 210, 95, foe), false, 0); drawMan(g, man(170 + c * 128, 95, { name: 'Ty', pirate: c >= 1 }), true, 0); } },
@@ -553,22 +560,25 @@
       show();
     });
 
-    async function quizFlow(why) {
+    async function quizFlow(why, quick) {
       if (first) {
         ctx.pause(true);
         if (await askTutorial()) await tutorial();
         ctx.pause(false);
         if (dead) return;
       }
+      if (!quick || first) await roleCard(why);
+      first = false;
+      while (!dead) { const a = await ctx.ask(); if (a.correct) break; }
+      asking = false;
+      if (!dead) net.send({ k: 'ready' });
+    }
+    async function roleCard(why) {
       const r = ROLE[self.team];
       const o = overlay(h('div', { class: 'big-emoji' }, r.icon), why ? h('p', { class: 'pi-why' }, why) : null,
         h('h2', {}, (first ? 'Jesteś: ' : 'Teraz: ') + r.name), h('p', {}, r.tip), h('p', { class: 'muted' }, 'Odpowiedz dobrze na pytanie, żeby wejść na mapę.'));
       await ctx.sleep(first ? 4000 : 2600);
-      first = false;
       o.remove();
-      while (!dead) { const a = await ctx.ask(); if (a.correct) break; }
-      asking = false;
-      if (!dead) net.send({ k: 'ready' });
     }
 
     function showOffer(of) {
@@ -619,7 +629,7 @@
         setRole();
         if (m.state === 'quiz') {
           self.carry = false;
-          if (!asking) { asking = true; enqueue(() => quizFlow(m.why)); } else if (m.why) ctx.toast(m.why);
+          if (!asking) { asking = true; enqueue(() => quizFlow(m.why, m.quick)); } else if (m.why) ctx.toast(m.why);
         }
       }
     });
