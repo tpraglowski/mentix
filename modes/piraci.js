@@ -502,7 +502,64 @@
     const enqueue = fn => { queue = queue.then(() => (dead ? null : fn())).catch(e => console.error(e)); };
     const overlay = (...kids) => { const o = h('div', { class: 'pi-over' }, h('div', { class: 'pi-card' }, ...kids)); ctx.root.append(o); return o; };
 
+    // --- samouczek: pytanie na początku gry, potem 5 animowanych plansz ---
+    const man = (x, y, o) => Object.assign({ rx: x, ry: y, name: '', avatar: ctx.me.avatar, pirate: false }, o);
+    const foe = { name: 'Pirat', avatar: '🦜', pirate: true };
+    const LESSONS = [
+      { title: '🎮 Jak chodzić', text: 'Na komputerze: strzałki albo WASD. Na telefonie: przesuwaj palcem po mapie.',
+        draw: (g, t) => drawMan(g, man(230 + Math.cos(t * 1.6) * 130, 95 + Math.sin(t * 3.2) * 38, { name: 'Ty' }), true, 0) },
+      { title: '📦 Zbieraj skrzynie', text: 'Wejdź w skrzynię i wybierz 1 z 3 zakrytych opcji. Wygrywa ten, kto ma najwięcej monet. Uwaga na dynamit: wyrzuca Cię do piratów!',
+        draw: (g, t) => { const k = t % 3; if (k < 1.5) drawChest(g, 300, 95, 1.6); else big(g, '+100', 300, 80 - (k - 1.5) * 18, '#22a35a'); drawMan(g, man(90 + Math.min(1, k / 1.5) * 170, 95, { name: 'Ty' }), true, 0); } },
+      { title: '☠️ Uciekaj przed piratami', text: 'Jak pirat Cię dotknie, sam stajesz się piratem. Potem odpowiadasz na pytanie i wracasz na mapę.',
+        draw: (g, t) => { const k = t % 3.2, c = Math.min(1, k / 1.8); drawMan(g, man(50 + c * 210, 95, foe), false, 0); drawMan(g, man(170 + c * 128, 95, { name: 'Ty', pirate: c >= 1 }), true, 0); } },
+      { title: '🚢 Jesteś piratem?', text: 'Łap poszukiwaczy (+' + CFG.catchBonus + ' monet) albo zanieś skrzynię na statek. Za skarb na statku dostajesz monety i znowu jesteś poszukiwaczem.',
+        draw: (g, t) => { g.fillStyle = '#8fd0de'; g.fillRect(0, 0, 130, 190); g.fillStyle = '#7a4a21'; g.fillRect(20, 20, 90, 150); g.fillStyle = '#b9793d'; g.fillRect(28, 28, 74, 134); g.fillRect(100, 72, 70, 46); const k = Math.min(1, (t % 3) / 2.2); drawMan(g, man(390 - k * 322, 95, { name: 'Ty', pirate: true, carry: true }), true, 0); } },
+      { title: '✨ Odbij skarb', text: 'Widzisz pirata, który niesie skrzynię? Dotknij go jako poszukiwacz, a Twoje monety będą x2!',
+        draw: (g, t) => { const k = t % 3, c = Math.min(1, k / 1.5); drawMan(g, man(330 - c * 60, 95, Object.assign({ carry: c < 1 }, foe)), false, 0); drawMan(g, man(70 + c * 158, 95, { name: 'Ty' }), true, 0); if (c >= 1) big(g, 'x2', 228, 52 - (k - 1.5) * 14, '#22a35a'); } }
+    ];
+    function big(g, text, x, y, color) {
+      g.font = '900 34px Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      g.lineWidth = 7; g.strokeStyle = '#fff'; g.strokeText(text, x, y); g.fillStyle = color; g.fillText(text, x, y);
+    }
+    const askTutorial = () => new Promise(done => {
+      const end = v => { o.remove(); done(v); };
+      const o = overlay(h('div', { class: 'big-emoji' }, '☠️'), h('h2', {}, 'Chcesz samouczek?'),
+        h('p', { class: 'muted' }, 'Krótko pokażę zasady gry.' + (ctx.solo ? '' : ' Uwaga: czas gry już leci.')),
+        h('div', { class: 'btn-row' }, h('button', { class: 'btn big', onclick: () => end(true) }, 'Tak, pokaż'), h('button', { class: 'btn big ghost', onclick: () => end(false) }, 'Nie, gram!')));
+    });
+    const tutorial = () => new Promise(done => {
+      let i = 0, tr = 0, t0 = performance.now();
+      const d = Math.min(2, window.devicePixelRatio || 1);
+      const pic = h('canvas', { class: 'pi-lesson', width: 460 * d, height: 190 * d }), title = h('h2'), text = h('p'), dots = h('div', { class: 'pi-dots' }), row = h('div', { class: 'btn-row' });
+      const o = overlay(title, pic, text, dots, row);
+      const end = () => { cancelAnimationFrame(tr); o.remove(); done(); };
+      function show() {
+        const l = LESSONS[i], lastOne = i === LESSONS.length - 1;
+        t0 = performance.now();
+        title.replaceChildren(h('span', {}, l.title)); text.textContent = l.text;
+        dots.replaceChildren(...LESSONS.map((_, k) => h('i', { class: k === i ? 'on' : '' })));
+        row.replaceChildren(...[
+          i ? h('button', { class: 'btn ghost', onclick: () => { i--; show(); } }, 'Wstecz') : null,
+          h('button', { class: 'btn big', onclick: () => { if (lastOne) end(); else { i++; show(); } } }, lastOne ? 'Gramy!' : 'Dalej'),
+          lastOne ? null : h('button', { class: 'btn ghost', onclick: end }, 'Pomiń')].filter(Boolean));
+      }
+      (function loop(t) {
+        if (dead) return;
+        tr = requestAnimationFrame(loop);
+        const g = pic.getContext('2d');
+        g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = '#f7e6c6'; g.fillRect(0, 0, 460, 190);
+        LESSONS[i].draw(g, Math.max(0, t - t0) / 1000);
+      })(t0);
+      show();
+    });
+
     async function quizFlow(why) {
+      if (first) {
+        ctx.pause(true);
+        if (await askTutorial()) await tutorial();
+        ctx.pause(false);
+        if (dead) return;
+      }
       const r = ROLE[self.team];
       const o = overlay(h('div', { class: 'big-emoji' }, r.icon), why ? h('p', { class: 'pi-why' }, why) : null,
         h('h2', {}, (first ? 'Jesteś: ' : 'Teraz: ') + r.name), h('p', {}, r.tip), h('p', { class: 'muted' }, 'Odpowiedz dobrze na pytanie, żeby wejść na mapę.'));
@@ -634,7 +691,7 @@
       if (self.state === 'play' || self.state === 'pick') { dot(self.x, self.y, 5, '#fff'); dot(self.x, self.y, 3.5, '#22a35a'); }
     }
     setTimeout(() => hint.remove(), 14000);
-    loadFont('☠' + ctx.me.avatar);
+    loadFont('☠🦜' + ctx.me.avatar);
     raf = requestAnimationFrame(frame);
     net.send({ k: 'hello' });
 

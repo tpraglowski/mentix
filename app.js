@@ -406,7 +406,13 @@
       ),
       root, toasts
     ));
-    const endsAt = Date.now() + o.durationMs;
+    let endsAt = Date.now() + o.durationMs, pausedAt = 0;
+    // pauza zegara — tylko solo (w grze online czas liczy host)
+    function pause(on) {
+      if (!o.solo || ended) return;
+      if (on && !pausedAt) pausedAt = Date.now();
+      else if (!on && pausedAt) { endsAt += Date.now() - pausedAt; pausedAt = 0; }
+    }
 
     let deck = [];
     const nextQ = () => { if (!deck.length) deck = shuffle(o.quiz.questions.slice()); return deck.pop(); };
@@ -461,7 +467,7 @@
       root, quiz: o.quiz, me: o.me, solo: !!o.solo, unit,
       net: o.net || null,       // łączność ze wspólnym światem (tylko tryby z world)
       get ended() { return ended; },
-      ask, toast, setScore,
+      ask, toast, setScore, pause,
       addScore: n => setScore(score + n),
       getScore: () => score,
       timeLeft: () => Math.max(0, endsAt - Date.now()),
@@ -488,7 +494,7 @@
         h('p', {}, 'Twój wynik: ', h('b', {}, fmt(score) + ' ' + unit))));
       if (o.onTimeUp) o.onTimeUp(score, root);
     }
-    const tick = () => { const left = endsAt - Date.now(); timeEl.textContent = mmss(Math.max(0, left)); if (left <= 10000) timeEl.classList.add('hurry'); if (left <= 0) timeUp(); };
+    const tick = () => { if (pausedAt) return; const left = endsAt - Date.now(); timeEl.textContent = mmss(Math.max(0, left)); if (left <= 10000) timeEl.classList.add('hurry'); if (left <= 0) timeUp(); };
     timerId = setInterval(tick, 250);
     onLeave(stop);
 
