@@ -1,19 +1,26 @@
 // MENTIX — ekrany, host / gracz (PeerJS), uruchamianie trybów gry.
 (function () {
   'use strict';
-  const { h, shuffle, fmt } = Q;
+  const { h, shuffle, fmt, fx } = Q;
   const app = document.getElementById('app');
   const PREFIX = 'quizolandia-v1-';
   const DURATIONS = [2, 3, 5, 7, 10];
 
   // ---------- ekrany ----------
   let screenCleanups = [];
+  let enterT = 0;
+  function enter(dx, dy) {                  // animowane wejście nowego ekranu
+    app.style.setProperty('--dx', dx + 'px'); app.style.setProperty('--dy', dy + 'px');
+    app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter');
+    clearTimeout(enterT); enterT = setTimeout(() => app.classList.remove('enter'), 1500);
+  }
   function screen(...nodes) {
-    document.body.classList.remove('dash');
+    document.body.classList.remove('dash', 'playing');
     screenCleanups.forEach(f => { try { f(); } catch (e) { console.error(e); } });
     screenCleanups = [];
     app.replaceChildren(...nodes.filter(n => n != null && n !== false));
     window.scrollTo(0, 0);
+    enter(0, 26);
   }
   const onLeave = fn => screenCleanups.push(fn);
 
@@ -88,8 +95,14 @@
     sec.fn();
   }
   function home() { go(current); }
+  let shownId = '';
   function dash(id, ...nodes) {
+    const same = shownId === id && document.body.classList.contains('dash');
+    const at = x => SECTIONS.findIndex(q => q.id === x), dir = Math.sign(at(id) - at(shownId));
     screen(...nodes);
+    // odświeżenie tej samej strony bez ruchu, inna sekcja wjeżdża z tej strony, po której leży w menu
+    if (same) app.classList.remove('enter'); else enter(dir * 80, dir ? 0 : 26);
+    shownId = id;
     current = id;
     document.body.classList.add('dash');
     side.querySelectorAll('.side-link').forEach(a => a.classList.toggle('on', a.dataset.id === id));
@@ -143,7 +156,7 @@
       b.replaceChildren(h('span', { class: 'fav-icon' }, '⭐'));
       if (cls.includes('btn')) b.append(on ? ' W ulubionych' : ' Do ulubionych');
     };
-    b.onclick = e => { e.stopPropagation(); toggleFav(q.id); cacheFav(q); paint(); if (onChange) onChange(); };
+    b.onclick = e => { e.stopPropagation(); if (toggleFav(q.id)) fx.burstEl(b, { n: 18, power: 280, kinds: ['star'], colors: fx.GOLD }); cacheFav(q); paint(); if (onChange) onChange(); };
     paint();
     return b;
   }
@@ -181,6 +194,7 @@
       if (want) {
         await cloud.save(rec, authorName());
         markCloud(rec.id, true);
+        if (!quiet && rec.visibility === 'public') fx.confetti(90);
         if (!quiet) notify(rec.visibility === 'public' ? '🌍 Zestaw opublikowany — widzą go wszyscy w Odkrywaj.' : '☁️ Zestaw zapisany na Twoim koncie (prywatny).', 'good');
       } else { await cloud.remove(rec.id); markCloud(rec.id, false); }
       return true;
@@ -393,24 +407,28 @@
   }
 
   // ---------- rozgrywka (wspólna dla solo i multiplayer) ----------
-  // o: { quiz, mode, durationMs, me, solo, onScore(score), onTimeUp(score), getBoard() }
+  // o: { quiz, mode, durationMs, introMs, me, solo, onScore(score), onTimeUp(score), getBoard() }
+  // durationMs liczy się razem z introMs (animacją wejścia w tryb)
   function playGame(o) {
-    let score = 0, ended = false, timerId = 0, modeCleanup = null;
+    let score = 0, ended = false, timerId = 0, modeCleanup = null, intro = null, lastSec = 99;
     const endFns = [];
     const unit = o.mode.unit || 'pkt';
     const scoreEl = h('b', {}, '0');
-    const timeEl = h('b', {}, mmss(o.durationMs));
+    const introMs = o.introMs > 700 ? o.introMs : 0, gameMs = o.durationMs - introMs;
+    const timeEl = h('b', {}, mmss(gameMs));
     const root = h('div', { class: 'mode-root' });
     const toasts = h('div', { class: 'toasts' });
+    const scoreBox = h('span', { class: 'g-score' }, scoreEl, ' ' + unit);
     screen(h('div', { class: 'game' },
       h('div', { class: 'g-bar' },
-        h('span', { class: 'g-me' }, Q.skins.el(o.me.avatar), ' ' + o.me.name),
+        h('span', { class: 'g-me' }, Q.skins.el(o.me.avatar, '', true), ' ' + o.me.name),
         h('span', { class: 'g-mode' }, o.mode.icon + ' ' + o.mode.name),
         h('span', { class: 'g-time' }, '⏱ ', timeEl),
-        h('span', { class: 'g-score' }, scoreEl, ' ' + unit)
+        scoreBox
       ),
       root, toasts
     ));
+    document.body.classList.add('playing');
     let endsAt = Date.now() + o.durationMs, pausedAt = 0;
     // pauza zegara — tylko solo (w grze online czas liczy host)
     function pause(on) {
@@ -425,9 +443,11 @@
     function setScore(n) {
       n = Math.max(0, Math.round(Number(n) || 0));
       if (ended || n === score) return;
+      const diff = n - score;
+      fx.count(scoreEl, score, n, diff > 0 ? 900 : 500);
       score = n;
-      scoreEl.textContent = fmt(n);
-      scoreEl.classList.remove('pop'); void scoreEl.offsetWidth; scoreEl.classList.add('pop');
+      scoreBox.classList.remove('gain', 'loss'); void scoreBox.offsetWidth; scoreBox.classList.add(diff > 0 ? 'gain' : 'loss');
+      if (diff > 0) fx.flyCoins(fx.center(root), scoreBox, Math.min(14, 5 + Math.round(Math.log2(diff + 1)))); else fx.flash('bad');
       if (o.onScore) o.onScore(score);
     }
     function toast(text, kind) {
@@ -445,7 +465,7 @@
         const t0 = performance.now();
         const card = h('div', { class: 'q-card' },
           type.id !== 'choice' ? h('div', { class: 'q-type' }, type.icon + ' ' + type.name) : null,
-          h('div', { class: 'q-text' }, q.q));
+          h('div', { class: 'q-text' }, fx.words(q.q)));
         const ov = h('div', { class: 'q-overlay' }, card);
         let done = false;
         const api = {
@@ -455,7 +475,9 @@
             const timeMs = performance.now() - t0;
             card.append(h('div', { class: 'q-feedback ' + (correct ? 'ok' : 'bad') },
               correct ? '✔ Dobrze!' : '✘ Źle! Poprawna odpowiedź: ' + type.answer(q)));
-            setTimeout(() => { ov.remove(); if (!ended) resolve({ correct, timeMs, question: q }); }, correct ? 650 : (type.id === 'order' ? 2600 : 1800));
+            fx.flash(correct ? 'good' : 'bad');
+            if (correct) fx.burstEl(card.querySelector('.right') || card, { n: 34, power: 520 }); else fx.quake(card, 14);
+            setTimeout(() => { ov.classList.add('gone'); setTimeout(() => ov.remove(), fx.calm ? 0 : 220); if (!ended) resolve({ correct, timeMs, question: q }); }, correct ? 650 : (type.id === 'order' ? 2600 : 1800));
           }
         };
         let r;
@@ -485,6 +507,8 @@
       if (ended) return false;
       ended = true;
       clearInterval(timerId);
+      if (intro) intro.stop();
+      document.body.classList.remove('playing');
       document.removeEventListener('keydown', keyHandler);
       endFns.forEach(f => { try { f(); } catch (e) { console.error(e); } });
       if (typeof modeCleanup === 'function') { try { modeCleanup(); } catch (e) { console.error(e); } }
@@ -493,18 +517,31 @@
     }
     function timeUp() {
       if (!stop()) return;
+      fx.flash('boom');
       root.replaceChildren(h('div', { class: 'center-box' },
         h('div', { class: 'big-emoji' }, '⏰'),
         h('h2', {}, 'Koniec czasu!'),
         h('p', {}, 'Twój wynik: ', h('b', {}, fmt(score) + ' ' + unit))));
       if (o.onTimeUp) o.onTimeUp(score, root);
     }
-    const tick = () => { if (pausedAt) return; const left = endsAt - Date.now(); timeEl.textContent = mmss(Math.max(0, left)); if (left <= 10000) timeEl.classList.add('hurry'); if (left <= 0) timeUp(); };
+    const tick = () => { if (pausedAt) return; const left = endsAt - Date.now(), sec = Math.ceil(left / 1000);
+      timeEl.textContent = mmss(Math.max(0, Math.min(gameMs, left)));
+      if (left <= 10000) timeEl.classList.add('hurry');
+      if (sec > 0 && sec <= 10 && sec < lastSec) { lastSec = sec; fx.lastSeconds(sec, root); }
+      if (left <= 0) timeUp();
+    };
     timerId = setInterval(tick, 250);
     onLeave(stop);
 
-    try { modeCleanup = o.mode.start(ctx); }
-    catch (e) { console.error(e); root.append(h('p', { class: 'error' }, 'Błąd w trybie gry „' + o.mode.name + '”: ' + e.message)); }
+    const begin = () => {
+      if (ended) return;
+      try { modeCleanup = o.mode.start(ctx); }
+      catch (e) { console.error(e); root.append(h('p', { class: 'error' }, 'Błąd w trybie gry „' + o.mode.name + '”: ' + e.message)); }
+    };
+    if (introMs) {
+      intro = fx.intro(o.mode, o.me, introMs, o.solo);
+      intro.done.then(() => { if (o.solo) endsAt = Date.now() + gameMs; begin(); });   // pominięte wejście nie zabiera czasu
+    } else begin();
 
     return { stop: timeUp, getScore: () => score };
   }
@@ -524,13 +561,13 @@
     endSession();
     if (!me.name) me.name = 'Ty';
     playGame({
-      quiz, mode, durationMs, me, solo: true,
+      quiz, mode, durationMs: durationMs + fx.INTRO, introMs: fx.INTRO, me, solo: true,
       net: mode.world ? localNet(quiz, mode, durationMs) : null,
       onTimeUp(score, root) {
         const k = 'qzl_best_' + quiz.id + '_' + mode.id;
         let best = 0; try { best = Number(localStorage.getItem(k)) || 0; } catch (e) {}
         const rec = score > best;
-        if (rec) { try { localStorage.setItem(k, score); } catch (e) {} }
+        if (rec) { try { localStorage.setItem(k, score); } catch (e) {} fx.confetti(); }
         root.firstChild.append(
           h('p', { class: rec ? 'record' : 'muted' }, rec ? '🏆 Nowy rekord!' : 'Rekord: ' + fmt(best) + ' ' + (mode.unit || 'pkt')),
           h('div', { class: 'btn-row' },
@@ -545,26 +582,37 @@
   function podium(ranking, unit, myName) {
     const top = ranking.slice(0, 3);
     const order = [1, 0, 2].filter(i => top[i]);
-    const medals = ['🥇', '🥈', '🥉'];
-    return h('div', { class: 'results' },
+    const medals = ['🥇', '🥈', '🥉'], AT = [2200, 1100, 200];
+    const scores = [];
+    const box = h('div', { class: 'results' },
       h('div', { class: 'podium' }, order.map(i => h('div', { class: 'pod p' + (i + 1) + (top[i].name === myName ? ' mine' : '') },
-        h('div', { class: 'pod-ava' }, Q.skins.el(top[i].avatar)),
+        i === 0 ? h('div', { class: 'pod-crown', 'aria-hidden': 'true' }, '👑') : null,
+        h('div', { class: 'pod-ava' }, Q.skins.el(top[i].avatar, '', true)),
         h('div', { class: 'pod-name' }, top[i].name),
-        h('div', { class: 'pod-score' }, fmt(top[i].score) + ' ' + unit),
+        h('div', { class: 'pod-score' }, scores[i] = h('span', {}, fmt(top[i].score)), ' ' + unit),
         h('div', { class: 'pod-block' }, medals[i])))),
-      ranking.length > 3 ? h('ol', { class: 'rank-list', start: '4' }, ranking.slice(3).map(p =>
-        h('li', { class: p.name === myName ? 'mine' : '' }, Q.skins.el(p.avatar), ' ' + p.name, h('b', {}, fmt(p.score))))) : null
+      ranking.length > 3 ? h('ol', { class: 'rank-list', start: '4' }, ranking.slice(3).map((p, n) =>
+        h('li', { class: p.name === myName ? 'mine' : '', style: { '--n': Math.min(n, 12) } }, Q.skins.el(p.avatar), ' ' + p.name, h('b', {}, fmt(p.score))))) : null
     );
+    // trzecie miejsce, drugie, a na końcu zwycięzca: korona, konfetti i fajerwerki
+    const alive = () => box.isConnected;
+    order.forEach(i => {
+      setTimeout(() => { if (alive()) fx.count(scores[i], 0, top[i].score, 800); }, AT[i] + 600);
+      setTimeout(() => { if (alive()) fx.burstEl(box.querySelector('.p' + (i + 1) + ' .pod-ava'), { n: i ? 20 : 50, power: i ? 340 : 640 }); }, AT[i] + 760);
+    });
+    setTimeout(() => { if (alive()) { fx.confetti(170); fx.fireworks(7, alive); } }, AT[0] + 900);
+    return box;
   }
 
   // ---------- HOST ----------
   function hostGame(quiz, mode, durationMs) {
     endSession();
     if (typeof Peer === 'undefined') { alert('Nie udało się wczytać biblioteki do gry online (PeerJS). Sprawdź internet i odśwież stronę.'); return; }
-    const S = session = { role: 'host', peer: null, players: new Map(), phase: 'lobby', world: null, endsAt: 0, timer: 0, boardTimer: 0, drawT: 0, pin: '' };
+    const S = session = { role: 'host', peer: null, players: new Map(), phase: 'lobby', world: null, endsAt: 0, playAt: 0, intro: null, timer: 0, boardTimer: 0, drawT: 0, pin: '' };
     S.dispose = () => {
       clearInterval(S.timer); clearInterval(S.boardTimer); clearTimeout(S.drawT);
       if (S.world) S.world.stop();
+      if (S.intro) S.intro.stop();
       S.players.forEach(p => { try { p.conn.send({ t: 'hostLeft' }); p.conn.close(); } catch (e) {} });
       try { S.peer && S.peer.destroy(); } catch (e) {}
     };
@@ -574,7 +622,7 @@
     const ranking = () => players().map(p => ({ name: p.name, avatar: p.avatar, score: p.score })).sort((a, b) => b.score - a.score);
     const send = (conn, msg) => { try { if (conn.open) conn.send(msg); } catch (e) { console.warn(e); } };
     const broadcast = msg => players().forEach(p => send(p.conn, msg));
-    const startMsg = () => ({ t: 'start', quiz: { id: quiz.id, title: openTitle, questions: quiz.questions }, modeId: mode.id, remainingMs: Math.max(0, S.endsAt - Date.now()) });
+    const startMsg = () => ({ t: 'start', quiz: { id: quiz.id, title: openTitle, questions: quiz.questions }, modeId: mode.id, remainingMs: Math.max(0, S.endsAt - Date.now()), introMs: Math.max(0, S.playAt - Date.now()) });
 
     let view = () => {};
     const redraw = () => { if (S.drawT) return; S.drawT = setTimeout(() => { S.drawT = 0; if (session === S) view(); }, 80); };
@@ -605,12 +653,30 @@
         h('p', { class: 'muted small' }, 'Kliknij gracza, żeby go usunąć z gry.')
       )
     );
+    // żetony graczy zostają na miejscu: animuje się tylko ten, kto wszedł albo zmienił skina
+    const chips = new Map();
+    const waiting = h('div', { class: 'waiting' }, h('span', { class: 'dots' }), 'Czekamy na graczy…');
     view = () => {
       const ps = players();
-      count.textContent = ps.length;
+      if (count.textContent !== String(ps.length)) { count.textContent = ps.length; fx.anim(count.parentNode, [{ transform: 'none' }, { transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 350 }); }
       startBtn.disabled = !ps.length;
-      list.replaceChildren(...(ps.length ? ps.map(p => h('button', { class: 'player-chip', title: 'Usuń z gry', onclick: () => kick(p) }, Q.skins.el(p.avatar), ' ' + p.name))
-        : [h('div', { class: 'waiting' }, h('span', { class: 'dots' }), 'Czekamy na graczy…')]));
+      fx.flip(() => list.querySelectorAll('.player-chip'), () => {
+        chips.forEach((c, p) => { if (!ps.includes(p)) { fx.burstEl(c.el, { n: 14, power: 260 }); c.el.remove(); chips.delete(p); } });
+        ps.forEach(p => {
+          let c = chips.get(p);
+          if (!c) {
+            c = { el: h('button', { class: 'player-chip', title: 'Usuń z gry', onclick: () => kick(p) }), avatar: '' };
+            chips.set(p, c); list.append(c.el);
+            const el = c.el; setTimeout(() => { if (el.isConnected) fx.burstEl(el, { n: 18, power: 300 }); }, 480);
+          }
+          if (c.avatar !== p.avatar) {
+            const first = !c.avatar, pic = Q.skins.el(p.avatar, '', ps.length <= 40);   // przy tłumie skiny stoją, żeby nie zacinało
+            c.avatar = p.avatar; c.el.replaceChildren(pic, ' ' + p.name);
+            if (!first) fx.anim(pic, [{ transform: 'scale(.2) rotate(-200deg)' }, { transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 500 });
+          }
+        });
+        if (ps.length) waiting.remove(); else list.append(waiting);
+      });
     };
     view();
 
@@ -629,7 +695,8 @@
       peer.on('open', () => {
         if (session !== S) return;
         S.pin = pin;
-        pinEl.textContent = pin.slice(0, 3) + ' ' + pin.slice(3);
+        pinEl.setAttribute('aria-label', pin);
+        pinEl.replaceChildren(...[...pin].flatMap((d, i) => [i === 3 ? ' ' : '', h('i', { style: { animationDelay: i * 90 + 'ms' } }, d)]));
         status.textContent = 'Gra gotowa — czekamy na graczy.';
         const svg = qrSvg(joinUrl(pin));
         if (svg) qrBox.firstChild.replaceChildren(svg); else qrBox.remove();
@@ -685,7 +752,8 @@
     function startGame() {
       if (!players().length) return;
       S.phase = 'game';
-      S.endsAt = Date.now() + durationMs;
+      S.playAt = Date.now() + fx.INTRO;
+      S.endsAt = S.playAt + durationMs;
       if (mode.world) {
         // wspólny świat: host liczy wszystko, gracze tylko się ruszają
         S.world = mode.world({
@@ -698,30 +766,50 @@
       broadcast(startMsg());
       const timeEl = h('div', { class: 'host-time' }, mmss(durationMs));
       const board = h('div', { class: 'board' });
+      S.intro = fx.intro(mode, { avatar: Q.pick(players()).avatar }, fx.INTRO, false);
+      let lastSec = 99;
       const stage = h('div', { class: 'host-stage' });
       const smallPin = h('span', { class: 'small-pin' }, 'PIN: ' + S.pin);
-      screen(h('div', { class: 'host-game' },
+      const gameEl = h('div', { class: 'host-game' },
         h('div', { class: 'host-top' },
           h('div', {}, h('b', {}, mode.icon + ' ' + mode.name), ' · ' + openTitle, ' · ', smallPin),
           timeEl,
           btn('Zakończ teraz', () => { if (confirm('Zakończyć grę teraz?')) finish(); }, 'ghost'))
-        , S.world && S.world.view ? h('div', { class: 'host-world' }, stage, board) : board));
+        , S.world && S.world.view ? h('div', { class: 'host-world' }, stage, board) : board);
+      screen(gameEl);
+      document.body.classList.add('playing');
       if (S.world && S.world.view) onLeave(S.world.view(stage));
+      // wiersze rankingu zostają te same i płynnie się wyprzedzają
+      const rows = new Map();
       view = () => {
-        const r = ranking();
-        const max = Math.max(1, ...r.map(p => p.score));
-        board.replaceChildren(...r.map((p, i) => h('div', { class: 'board-row' },
-          h('span', { class: 'board-pos' }, i + 1),
-          h('span', { class: 'board-ava' }, Q.skins.el(p.avatar)),
-          h('span', { class: 'board-name' }, p.name),
-          h('span', { class: 'board-bar' }, h('i', { style: { width: (p.score / max * 100) + '%' } })),
-          h('b', { class: 'board-score' }, fmt(p.score) + ' ' + unit))));
+        const ps = players().sort((x, y) => y.score - x.score);
+        const max = Math.max(1, ...ps.map(p => p.score));
+        fx.flip(() => board.children, () => {
+          rows.forEach((w, p) => { if (!ps.includes(p)) { w.el.remove(); rows.delete(p); } });
+          ps.forEach((p, i) => {
+            let w = rows.get(p);
+            if (!w) {
+              w = { pos: h('span', { class: 'board-pos' }), bar: h('i'), num: h('span', {}, fmt(p.score)), score: p.score, i };
+              w.el = h('div', { class: 'board-row' }, w.pos, h('span', { class: 'board-ava' }, Q.skins.el(p.avatar)),
+                h('span', { class: 'board-name' }, p.name), h('span', { class: 'board-bar' }, w.bar), h('b', { class: 'board-score' }, w.num, ' ' + unit));
+              rows.set(p, w);
+            }
+            w.pos.textContent = i + 1;
+            w.bar.style.width = (p.score / max * 100) + '%';
+            if (w.score !== p.score) { fx.count(w.num, w.score, p.score, 500); w.score = p.score; }
+            if (i < w.i) { const el = w.el; el.classList.add('up'); setTimeout(() => el.classList.remove('up'), 700); }
+            w.i = i;
+            if (board.children[i] !== w.el) board.insertBefore(w.el, board.children[i] || null);
+          });
+        });
       };
       view();
       S.timer = setInterval(() => {
         const left = S.endsAt - Date.now();
-        timeEl.textContent = mmss(Math.max(0, left));
+        timeEl.textContent = mmss(Math.max(0, Math.min(durationMs, left)));
         if (left <= 10000) timeEl.classList.add('hurry');
+        const sec = Math.ceil(left / 1000);
+        if (sec > 0 && sec <= 10 && sec < lastSec) { lastSec = sec; fx.lastSeconds(sec, gameEl); }
         if (left <= 0) finish();
       }, 250);
       S.boardTimer = setInterval(() => broadcast({ t: 'board', top: ranking().slice(0, 10) }), 2000);
@@ -731,6 +819,7 @@
       if (S.phase !== 'game') return;
       S.phase = 'end';
       clearInterval(S.timer); clearInterval(S.boardTimer);
+      if (S.intro) S.intro.stop();
       if (S.world) S.world.stop();
       const r = ranking();
       broadcast({ t: 'end', ranking: r, unit });
@@ -811,21 +900,23 @@
         clearTimeout(S.to);
         me.name = msg.name;
         S.shown = msg.shown || msg.name;      // tak widzą mnie inni (nick po cenzurze)
-        const preview = h('div', { class: 'skin-big bounce' }, Q.skins.el(me.avatar));
+        const preview = h('button', { class: 'skin-big', title: 'Kliknij mnie!', onclick: () => fx.trick(preview.firstChild) }, Q.skins.el(me.avatar, '', true));
         const avas = h('div', { class: 'avatars' }), cols = h('div', { class: 'skin-colors' });
         const setSkin = a => {
           if (a === me.avatar) return;
           me.avatar = a; saveMe();
           drawAvas();
+          const now = Q.skins.parse(a), tint = Q.skins.colors[now.color] || Q.skins.natural(now.id);
+          fx.burstEl(preview, { n: 30, power: 420, colors: [tint, tint, '#ffd93d'] });
           try { S.conn.send({ t: 'avatar', avatar: a }); } catch (e) {}
         };
         const drawAvas = () => {
           const now = Q.skins.parse(me.avatar);
-          preview.replaceChildren(Q.skins.el(me.avatar));
+          preview.replaceChildren(Q.skins.el(me.avatar, '', true));
           avas.replaceChildren(...Q.skins.list.map(id => h('button', {
             class: 'ava' + (id === now.id ? ' on' : ''), title: Q.skins.name(id), 'aria-label': Q.skins.name(id),
             onclick: () => { if (id !== now.id) setSkin(id); }
-          }, Q.skins.el(id === now.id ? me.avatar : id))));
+          }, Q.skins.el(id === now.id ? me.avatar : id, '', id === now.id))));
           cols.replaceChildren(...Q.skins.colors.map((c, k) => h('button', {
             class: 'skin-color' + (k === now.color ? ' on' : ''), title: k ? 'Kolor ' + k : 'Kolor naturalny', 'aria-label': k ? 'Kolor ' + k : 'Kolor naturalny',
             style: { background: c || Q.skins.natural(now.id) }, onclick: () => setSkin(Q.skins.make(now.id, k))
@@ -849,7 +940,7 @@
         S.phase = 'game';
         S.unit = mode.unit || 'pkt';
         S.game = playGame({
-          quiz, mode, me, durationMs: Number(msg.remainingMs) || 60000,
+          quiz, mode, me, durationMs: Number(msg.remainingMs) || 60000, introMs: Math.min(fx.INTRO, Number(msg.introMs) || 0),
           net: mode.world ? { send: m => { try { S.conn.send({ t: 'w', m }); } catch (e) {} }, onMsg: fn => { S.onWorld = fn; }, close: () => { S.onWorld = null; } } : null,
           onScore: s => { S.score = s; if (!mode.world) sendScore(); },
           getBoard: () => S.board.slice(),
@@ -866,8 +957,8 @@
         const place = r.findIndex(p => p.name === S.shown) + 1;
         const unit = msg.unit || S.unit || 'pkt';
         screen(h('div', { class: 'end-screen' },
-          h('h1', {}, place === 1 ? '🏆 Wygrałeś!' : '🏁 Koniec gry!'),
-          place ? h('p', { class: 'lead' }, 'Twoje miejsce: ', h('b', {}, place + ' / ' + r.length)) : null,
+          h('h1', { class: 'reveal' }, place === 1 ? '🏆 Wygrałeś!' : '🏁 Koniec gry!'),
+          place ? h('p', { class: 'lead reveal' }, 'Twoje miejsce: ', h('b', {}, place + ' / ' + r.length)) : null,
           podium(r, unit, S.shown),
           h('div', { class: 'btn-row' }, btn('Strona główna', home, 'big'))));
         setTimeout(() => { if (session === S) endSession(); }, 1500);

@@ -427,30 +427,123 @@
     g.fillStyle = '#ffc93c'; g.fillRect(-17, -4, 34, 4); g.fillRect(-12, -14, 4, 28); g.fillRect(8, -14, 4, 28); g.fillRect(-4, -5, 8, 9);
     g.restore();
   }
+  const HOLD = { lift: 0, tilt: 0, sx: 1, sy: 1 };
   function drawMan(g, p, mine, time) {
-    const x = p.rx, y = p.ry;
+    const x = p.rx, y = p.ry, a = p.pose || HOLD;
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.globalAlpha = p.shield && Math.floor(time / 130) % 2 ? 0.55 : 1;
-    g.fillStyle = 'rgba(60,40,10,.25)'; g.beginPath(); g.ellipse(x, y + 18, 18, 6, 0, 0, 7); g.fill();
+    g.globalAlpha = 1;
+    g.fillStyle = 'rgba(60,40,10,.25)'; g.beginPath(); g.ellipse(x, y + 18, Math.max(5, 18 - a.lift * 0.4), 6, 0, 0, 7); g.fill();
     if (mine) { g.strokeStyle = '#fff'; g.lineWidth = 8; g.beginPath(); g.arc(x, y, 27, 0, 7); g.stroke(); g.strokeStyle = '#22a35a'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 27, 0, 7); g.stroke(); }
     // pirat zawsze wygląda jak pirat, poszukiwacz — tak, jak sobie wybrał
     const img = Q.skins.image(p.pirate ? 'pirat' : p.avatar);
-    if (img.complete && img.naturalWidth) g.drawImage(img, x - 25, y - 27, 50, 50);
-    if (p.carry) drawChest(g, x, y - 40, 0.95);
+    if (img.complete && img.naturalWidth) { g.save(); g.translate(x, y + 21 - a.lift); g.rotate(a.tilt); g.scale(a.sx, a.sy); g.drawImage(img, -25, -48, 50, 50); g.restore(); }
+    if (p.carry) drawChest(g, x - a.tilt * 60, y - 40 - a.lift * 1.4, 0.95);
+    if (p.shield) { g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 3; g.fillStyle = 'rgba(143,208,222,.28)'; g.beginPath(); g.arc(x, y - 2, 31 + Math.sin(time / 140) * 2, 0, 7); g.fill(); g.stroke(); }
     if (p.busy) { g.fillStyle = '#fff'; g.beginPath(); g.arc(x + 24, y - 30, 13, 0, 7); g.fill(); g.fillStyle = '#ff7a00'; g.font = '900 18px Nunito, sans-serif'; g.fillText('?', x + 24, y - 29); }
     g.font = '900 14px Nunito, sans-serif'; g.lineWidth = 4; g.strokeStyle = p.pirate ? '#fff' : '#2b2118'; g.lineJoin = 'round';
     g.strokeText(p.name, x, y + 34); g.fillStyle = p.pirate ? '#d81e2c' : '#fff'; g.fillText(p.name, x, y + 34);   // pirat: czerwony nick, poszukiwacz: biały
     g.globalAlpha = 1;
   }
-  function drawWorld(g, chests, ps, mineN, time, big) {
+  // ====== żywa mapa: fale, fontanna, chmury, mewy, kurz, wybuchy (tylko wygląd) ======
+  const SEA = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < 6; x++) if (at(x, y) === WATER && (x * 7 + y * 5) % 3 === 0) SEA.push([(x + 0.5) * T, (y + 0.5) * T]);
+  function createLife() {
+    const men = new Map(), boxes = new Map(), bits = [], rings = [], calm = Q.fx.calm, rnd = (a, b) => a + Math.random() * (b - a);
+    let last = 0, ready = false;
+    const bit = (x, y, o) => { if (!calm && bits.length < 260) bits.push(Object.assign({ x, y, vx: rnd(-60, 60), vy: rnd(-90, -10), g: 160, r: rnd(3, 6), t: 0, life: rnd(0.4, 0.8), c: '#e0c79a' }, o)); };
+    const pop = (x, y, n, cs, v) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, q = rnd(0.3, 1) * v; bit(x, y, { vx: Math.cos(a) * q, vy: Math.sin(a) * q - 60, c: Q.pick(cs), r: rnd(3, 8), life: rnd(0.5, 1) }); } if (!calm) rings.push({ x, y, t: 0, c: cs[0] }); };
+    const GOLD = ['#ffd93d', '#ffc93c', '#fff1b0'], DARK = ['#2b2118', '#d81e2c', '#ff7a00', '#8a7a68'], SKY = ['#ffffff', '#ffd27a', '#8fd0de'];
+    function update(chests, ps, time) {
+      const dt = Math.max(0, Math.min(0.05, (time - last) / 1000)); last = time;
+      const seen = new Set();
+      ps.forEach(p => {
+        seen.add(p.n);
+        let m = men.get(p.n);
+        if (!m) { m = { x: p.rx, y: p.ry, walk: 0, v: 0, dir: 0, land: ready ? 0 : 1, pirate: p.pirate, carry: p.carry, dust: 0 }; men.set(p.n, m); if (ready) pop(p.rx, p.ry, 14, SKY, 170); }
+        const dx = p.rx - m.x, dy = p.ry - m.y, d = Math.hypot(dx, dy), jump = d > 120;
+        m.x = p.rx; m.y = p.ry;
+        const v = jump || !dt ? 0 : Math.min(1, d / dt / 110);
+        m.v += (v - m.v) * 0.25; m.dir += ((jump ? 0 : Math.max(-1, Math.min(1, dx / Math.max(0.5, d)))) * m.v - m.dir) * 0.2;
+        m.walk += m.v * dt * 13; m.land = Math.min(1, m.land + dt * 2.6);
+        if (m.pirate !== p.pirate) { m.pirate = p.pirate; m.land = 0; pop(p.rx, p.ry, 34, p.pirate ? DARK : SKY, 300); }
+        if (m.carry !== p.carry) { m.carry = p.carry; pop(p.rx, p.ry - 30, 20, GOLD, 220); }
+        m.dust += m.v * dt * 9;
+        if (m.dust > 1) { m.dust = 0; bit(p.rx - dx, p.ry + 17, { vy: rnd(-26, -6), vx: rnd(-20, 20), g: 0, grow: 1 }); }
+        if (p.carry && Math.random() < dt * 14) bit(p.rx + rnd(-18, 18), p.ry - 45, { c: Q.pick(GOLD), g: 70, vy: -20, star: 1 });
+        if (calm) { p.pose = HOLD; return; }
+        const step = Math.abs(Math.sin(m.walk)), idle = Math.sin(time / 420 + p.n) * 0.025 * (1 - m.v), q = m.land;
+        const fall = (1 - q) * (1 - q), squash = q < 1 ? Math.sin(q * 12) * 0.28 * (1 - q) : 0;
+        p.pose = { lift: step * 9 * m.v + fall * 46, tilt: m.dir * 0.16 + Math.sin(m.walk) * 0.1 * m.v, sx: 1 - idle + squash - step * 0.05 * m.v, sy: 1 + idle - squash + step * 0.07 * m.v };
+      });
+      men.forEach((m, n) => { if (!seen.has(n)) { men.delete(n); pop(m.x, m.y, 12, SKY, 150); } });
+      const now = new Set(chests.map(c => c[0] + ',' + c[1]));
+      chests.forEach(c => { const k = c[0] + ',' + c[1]; if (!boxes.has(k)) boxes.set(k, { x: c[0], y: c[1], t: ready ? 0 : 1, hit: !ready }); });
+      boxes.forEach((b, k) => {
+        if (!now.has(k)) { boxes.delete(k); pop(b.x, b.y, 24, GOLD, 240); return; }
+        b.t = Math.min(1, b.t + dt * 1.7);
+        if (b.t === 1 && !b.hit) { b.hit = true; for (let i = 0; i < 8; i++) bit(b.x + rnd(-16, 16), b.y + 12, { vy: rnd(-30, -5), vx: rnd(-70, 70), g: 0, grow: 1 }); }
+      });
+      if (chests.length || ps.length) ready = true;
+      for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.t += dt; b.vy += b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.t > b.life) bits.splice(i, 1); }
+      for (let i = rings.length - 1; i >= 0; i--) if ((rings[i].t += dt * 2) > 1) rings.splice(i, 1);
+    }
+    function under(g, time) {                // pod postaciami: fale, fontanna, bandera
+      if (calm) return;
+      g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 3; g.lineCap = 'round';
+      SEA.forEach(([x, y]) => { const k = (time / 2600 + x * 0.013 + y * 0.021) % 1; g.globalAlpha = Math.sin(k * Math.PI) * 0.8; g.beginPath(); g.arc(x + k * 16 - 8, y + 10, 11, 3.7, 5.7); g.stroke(); });
+      g.globalAlpha = 1;
+      // piana na plaży
+      g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.moveTo(6 * T - 14, 0);
+      for (let y = 0; y <= H * T; y += 20) g.lineTo(y >= 640 && y <= 760 ? 6 * T - 14 : 6 * T - 2 + Math.sin(y / 46 + time / 700) * 5 + Math.sin(time / 1300) * 4, y);
+      g.lineTo(6 * T - 14, H * T); g.fill();
+      const fx = 23 * T, fy = 14 * T;
+      for (let i = 0; i < 3; i++) { const k = (time / 1800 + i / 3) % 1; g.globalAlpha = 1 - k; g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(fx, fy, 13 + k * 22, 0, 7); g.stroke(); }
+      for (let i = 0; i < 14; i++) { const k = (time / 900 + i / 14) % 1, a = i * 2.4; g.globalAlpha = 1 - k * 0.6; g.fillStyle = i % 2 ? '#fff' : '#c4e9f0'; g.beginPath(); g.arc(fx + Math.cos(a) * k * 27, fy - 12 - Math.sin(k * Math.PI) * 38 + k * 12, 3.4, 0, 7); g.fill(); }
+      g.globalAlpha = 1;
+      // czarna bandera na rufie
+      g.strokeStyle = '#4a2b14'; g.lineWidth = 5; g.beginPath(); g.moveTo(150, 866); g.lineTo(150, 800); g.stroke();
+      g.fillStyle = '#d81e2c'; g.beginPath(); g.moveTo(150, 800);
+      for (let i = 0; i <= 8; i++) g.lineTo(150 + i * 5.5, 800 + Math.sin(time / 130 - i * 0.8) * i * 0.6);
+      for (let i = 8; i >= 0; i--) g.lineTo(150 + i * 5.5, 826 + Math.sin(time / 130 - i * 0.8) * i * 0.6);
+      g.fill();
+    }
+    function box(g, c, time, k) {            // skrzynia spada z nieba, odbija się i co jakiś czas błyska
+      const b = boxes.get(c[0] + ',' + c[1]), t = b && !calm ? b.t : 1;
+      const up = t < 0.5 ? (1 - t * 2) * (1 - t * 2) * 260 + (0.5 - t) * 120 : Math.abs(Math.sin((t - 0.5) * 12.57)) * 26 * (1 - t);
+      const hop = Math.max(0, Math.sin(time / 480 + c[0])) * 4;
+      if (up > 2) { g.fillStyle = 'rgba(60,40,10,.22)'; g.beginPath(); g.ellipse(c[0], c[1] + 14, 18 * t + 4, 5, 0, 0, 7); g.fill(); }
+      drawChest(g, c[0], c[1] - up - (calm ? 0 : hop), k);
+      const s = (time / 2400 + (c[0] * 7 + c[1] * 3) / 1000) % 1;
+      if (!calm && t === 1 && s < 0.22) { const z = Math.sin(s / 0.22 * Math.PI) * 13 * k; g.save(); g.translate(c[0] + 11 * k, c[1] - 12 * k - hop); g.rotate(s * 5); g.fillStyle = '#fff'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * 0.7854, q = i % 2 ? z * 0.25 : z; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); } g.fill(); g.restore(); }
+    }
+    function over(g, time) {                 // nad postaciami: kurz, wybuchy, cienie chmur, mewy
+      if (calm) return;
+      bits.forEach(b => { const k = b.t / b.life; g.globalAlpha = (1 - k) * (b.grow ? 0.6 : 1); g.fillStyle = b.c; g.beginPath(); g.arc(b.x, b.y, b.r * (b.grow ? 0.7 + k * 1.6 : 1 - k * 0.5), 0, 7); g.fill(); });
+      rings.forEach(o => { g.globalAlpha = 1 - o.t; g.strokeStyle = o.c; g.lineWidth = 8 * (1 - o.t) + 1; g.beginPath(); g.arc(o.x, o.y, 12 + 60 * Math.sqrt(o.t), 0, 7); g.stroke(); });
+      g.globalAlpha = 0.07; g.fillStyle = '#4a3413';
+      for (let i = 0; i < 4; i++) { const x = (time * (0.016 + i * 0.004) + i * 620) % (W * T + 700) - 350, y = 180 + i * 330; g.beginPath(); g.ellipse(x, y, 190, 70, 0, 0, 7); g.ellipse(x + 110, y - 45, 110, 65, 0, 0, 7); g.ellipse(x - 90, y - 30, 90, 50, 0, 0, 7); g.fill(); }
+      g.globalAlpha = 1; g.strokeStyle = '#fff'; g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round';
+      for (let i = 0; i < 3; i++) {
+        const x = (time * 0.07 + i * 900) % (W * T + 500) - 250, y = 200 + i * 400 + Math.sin(time / 900 + i) * 60, f = Math.sin(time / 130 + i * 2) * 11;
+        g.globalAlpha = 0.16; g.strokeStyle = '#4a3413'; g.beginPath(); g.moveTo(x - 10, y + 70 - f / 2); g.quadraticCurveTo(x + 6, y + 62, x + 12, y + 72); g.quadraticCurveTo(x + 18, y + 62, x + 34, y + 70 - f / 2); g.stroke();
+        g.globalAlpha = 1; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(x - 24, y - f); g.quadraticCurveTo(x - 8, y - 9, x, y); g.quadraticCurveTo(x + 8, y - 9, x + 24, y - f); g.stroke();
+      }
+      g.lineCap = 'butt';
+    }
+    return { update, under, box, over };
+  }
+  function drawWorld(g, chests, ps, mineN, time, big, life) {
+    life.update(chests, ps, time);
     g.drawImage(ground, 0, 0);
-    chests.forEach(c => drawChest(g, c[0], c[1] + Math.sin(time / 300 + c[0]) * 2, big ? 1.7 : 1.1));
+    life.under(g, time);
+    chests.forEach(c => life.box(g, c, time, big ? 1.7 : 1.1));
     ps.slice().sort((a, b) => a.ry - b.ry).forEach(p => {
       g.save();
       if (big) { g.translate(p.rx, p.ry); g.scale(1.8, 1.8); g.translate(-p.rx, -p.ry); }   // na ekranie hosta postacie są większe
       drawMan(g, p, p.n === mineN, time);
       g.restore();
     });
+    life.over(g, time);
   }
   function smooth(map, list, dt) {          // płynny ruch innych graczy
     const ids = new Set();
@@ -472,14 +565,14 @@
   function hostView(el, get) {
     const cv = Q.h('canvas', { class: 'pi-host' }), info = Q.h('div', { class: 'pi-count' });
     el.append(info, cv);
-    const pos = new Map();
+    const pos = new Map(), life = createLife();
     let raf = 0, last = performance.now(), seen = '';
     loadFont('☠');
     (function frame(t) {
       raf = requestAnimationFrame(frame);
       const s = get(), f = canvasFit(cv), g = cv.getContext('2d'), k = f.w / (W * T) * f.d;
       g.setTransform(k, 0, 0, k, 0, 0);
-      drawWorld(g, s.chests, smooth(pos, s.players, Math.min(0.1, (t - last) / 1000)), 0, t, true);
+      drawWorld(g, s.chests, smooth(pos, s.players, Math.min(0.1, (t - last) / 1000)), 0, t, true, life);
       last = t;
       if (s.count.join() !== seen) { seen = s.count.join(); info.replaceChildren(Q.h('span', { class: 's' }, '🧭 Poszukiwacze: ' + s.count[0]), Q.h('span', { class: 'p' }, '☠️ Piraci: ' + s.count[1])); }
     })(last);
@@ -500,7 +593,7 @@
     ctx.root.append(cv, mini, role, stickEl, hint);
 
     const self = { n: 0, team: 's', state: '', x: 0, y: 0, carry: false };
-    const names = new Map(), pos = new Map(), keys = new Set();
+    const names = new Map(), pos = new Map(), keys = new Set(), life = createLife();
     let others = [], chests = [], stick = null, asking = false, first = true, offerNow = null, raf = 0, last = performance.now(), sentAt = 0, sentX = 0, sentY = 0, dead = false;
 
     const setRole = () => { role.className = 'pi-role ' + self.team; role.replaceChildren(h('b', {}, ROLE[self.team].icon + ' ' + ROLE[self.team].name)); };
@@ -511,7 +604,7 @@
     const overlay = (...kids) => { const o = h('div', { class: 'pi-over' }, h('div', { class: 'pi-card' }, ...kids)); ctx.root.append(o); return o; };
 
     // --- samouczek: pytanie na początku gry, potem 5 animowanych plansz ---
-    const man = (x, y, o) => Object.assign({ rx: x, ry: y, name: '', avatar: ctx.me.avatar, pirate: false }, o);
+    const man = (x, y, o) => { const w = Math.sin(performance.now() / 75); return Object.assign({ rx: x, ry: y, name: '', avatar: ctx.me.avatar, pirate: false, pose: Q.fx.calm ? null : { lift: Math.abs(w) * 8, tilt: w * 0.09, sx: 1, sy: 1 } }, o); };
     const foe = { name: 'Pirat', avatar: 'lis', pirate: true };
     const LESSONS = [
       { title: '🎮 Jak chodzić', text: 'Na komputerze: strzałki albo WASD. Na telefonie: przesuwaj palcem po mapie.',
@@ -576,8 +669,10 @@
     }
     async function roleCard(why) {
       const r = ROLE[self.team];
-      const o = overlay(h('div', { class: 'big-emoji' }, r.icon), why ? h('p', { class: 'pi-why' }, why) : null,
-        h('h2', {}, (first ? 'Jesteś: ' : 'Teraz: ') + r.name), h('p', {}, r.tip), h('p', { class: 'muted' }, 'Odpowiedz dobrze na pytanie, żeby wejść na mapę.'));
+      const o = overlay(h('div', {}, Q.skins.el(self.team === 'p' ? 'pirat' : ctx.me.avatar, '', true)), why ? h('p', { class: 'pi-why' }, why) : null,
+        h('h2', {}, r.icon + ' ' + (first ? 'Jesteś: ' : 'Teraz: ') + r.name), h('p', {}, r.tip), h('p', { class: 'muted' }, 'Odpowiedz dobrze na pytanie, żeby wejść na mapę.'));
+      o.firstChild.classList.add('role');
+      Q.fx.burstEl(o.firstChild, { n: 40, power: 640, colors: self.team === 'p' ? ['#2b2118', '#d81e2c', '#ff7a00'] : Q.fx.ORANGE });
       await ctx.sleep(first ? 4000 : 2600);
       o.remove();
     }
@@ -599,6 +694,9 @@
             b.replaceChildren(h('span', { class: 'sk-icon' }, r.icon), h('span', { class: 'sk-label' }, r.label));
             b.classList.add('picked', r.good ? 'good' : 'bad');
           });
+          const hit = bs[r.i], c = Q.fx.center(hit);
+          if (/Dynamit/.test(r.label)) { Q.fx.flash('boom'); Q.fx.quake(ctx.root, 26); Q.fx.smoke(c.x, c.y, 26); Q.fx.burst(c.x, c.y, { n: 60, power: 900, colors: ['#ff5a1f', '#ffd93d', '#2b2118'] }); }
+          else if (r.good) Q.fx.burst(c.x, c.y, { n: 40, power: 560, up: 300, kinds: ['coin', 'coin', 'star'], colors: Q.fx.GOLD, size: [12, 22] });
           setTimeout(() => { o.remove(); done(); }, 1400);
         };
         if (of.res) of.show();
@@ -625,6 +723,7 @@
         if (m.cancel) of.cancel = true; else of.res = m;
         if (of.show) of.show();
       } else if (m.k === 'you') {
+        if (self.n && self.team !== m.team) { Q.fx.flash(m.team === 'p' ? 'bad' : 'good'); Q.fx.quake(ctx.root, 14); }
         self.n = m.n; self.team = m.team; self.state = m.state; self.x = m.x; self.y = m.y;
         setRole();
         if (m.state === 'quiz') {
@@ -686,10 +785,10 @@
       if (mine) { mine.rx = self.x; mine.ry = self.y; }
       g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#8fd0de'; g.fillRect(0, 0, cv.width, cv.height);
       g.setTransform(k * f.d, 0, 0, k * f.d, -cx * k * f.d, -cy * k * f.d);
-      drawWorld(g, chests, ps, self.n, t);
+      drawWorld(g, chests, ps, self.n, t, false, life);
       if (self.carry) {                      // strzałka do statku
         const a = Math.atan2(SHIP.y - self.y, SHIP.x - self.x);
-        g.save(); g.translate(self.x + Math.cos(a) * 62, self.y + Math.sin(a) * 62); g.rotate(a);
+        g.save(); const far = 62 + Math.abs(Math.sin(t / 220)) * 12; g.translate(self.x + Math.cos(a) * far, self.y + Math.sin(a) * far); g.rotate(a);
         g.fillStyle = '#ff7a00'; g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.moveTo(16, 0); g.lineTo(-10, -13); g.lineTo(-4, 0); g.lineTo(-10, 13); g.closePath(); g.stroke(); g.fill(); g.restore();
       }
       // minimapa

@@ -36,6 +36,8 @@ Q.registerMode({
               el.replaceChildren(h('span', { class: 'sk-icon' }, outs[k].icon), h('span', { class: 'sk-label' }, outs[k].label));
               el.classList.add(k === i ? 'picked' : 'other', outs[k].good ? 'good' : 'bad');
             });
+            if (o.good) { Q.fx.burstEl(b, { n: 46, power: 620, up: 320, kinds: ['coin', 'coin', 'star'], colors: Q.fx.GOLD, size: [12, 24] }); if (o.label === 'x2' || o.label === '+300') Q.fx.confetti(90); }
+            else { const c = Q.fx.center(b); Q.fx.smoke(c.x, c.y, 18); Q.fx.quake(stage, 12); }
             ctx.setScore(o.apply(ctx.getScore()));
             ctx.toast(o.icon + ' ' + o.label, o.good ? 'good' : 'bad');
             setTimeout(resolve, 1300);
