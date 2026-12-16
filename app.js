@@ -651,12 +651,16 @@
       if (msg.t === 'join') {
         if (S.phase === 'end') return send(conn, { t: 'refused', why: 'Ta gra już się skończyła.' });
         const name = String(msg.name || '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Gracz';
-        const taken = players().some(p => p.name.toLowerCase() === name.toLowerCase() && p.conn.peer !== conn.peer);
+        const taken = players().some(p => p.raw.toLowerCase() === name.toLowerCase() && p.conn.peer !== conn.peer);
         if (taken) return send(conn, { t: 'refused', why: 'Nick „' + name + '” jest już zajęty — wybierz inny.' });
         const avatar = Q.skins.valid(msg.avatar) ? msg.avatar : Q.skins.random();
-        S.players.set(conn.peer, { name, avatar, score: 0, conn });
-        send(conn, { t: 'joined', name, quizTitle: quiz.title, modeName: mode.icon + ' ' + mode.name });
-        if (S.phase === 'game') { if (S.world) S.world.join(conn.peer, { name, avatar }); send(conn, startMsg()); }
+        // wszyscy (host, topka, inni gracze) widzą nick po cenzurze, tylko sam gracz — taki, jaki wpisał
+        const clean = Q.censor(name);
+        let shown = clean;
+        for (let i = 2; players().some(p => p.name.toLowerCase() === shown.toLowerCase() && p.conn.peer !== conn.peer); i++) shown = clean + ' ' + i;
+        S.players.set(conn.peer, { name: shown, raw: name, avatar, score: 0, conn });
+        send(conn, { t: 'joined', name, shown, quizTitle: quiz.title, modeName: mode.icon + ' ' + mode.name });
+        if (S.phase === 'game') { if (S.world) S.world.join(conn.peer, { name: shown, avatar }); send(conn, startMsg()); }
         redraw();
       } else if (msg.t === 'avatar') {
         const p = S.players.get(conn.peer);
@@ -799,6 +803,7 @@
         S.phase = 'lobby';
         clearTimeout(S.to);
         me.name = msg.name;
+        S.shown = msg.shown || msg.name;      // tak widzą mnie inni (nick po cenzurze)
         const preview = h('div', { class: 'skin-big bounce' }, Q.skins.el(me.avatar));
         const avas = h('div', { class: 'avatars' }), cols = h('div', { class: 'skin-colors' });
         const setSkin = a => {
@@ -851,12 +856,12 @@
         if (S.game) S.game.stop();
         S.phase = 'end';
         const r = Array.isArray(msg.ranking) ? msg.ranking : [];
-        const place = r.findIndex(p => p.name === me.name) + 1;
+        const place = r.findIndex(p => p.name === S.shown) + 1;
         const unit = msg.unit || S.unit || 'pkt';
         screen(h('div', { class: 'end-screen' },
           h('h1', {}, place === 1 ? '🏆 Wygrałeś!' : '🏁 Koniec gry!'),
           place ? h('p', { class: 'lead' }, 'Twoje miejsce: ', h('b', {}, place + ' / ' + r.length)) : null,
-          podium(r, unit, me.name),
+          podium(r, unit, S.shown),
           h('div', { class: 'btn-row' }, btn('Strona główna', home, 'big'))));
         setTimeout(() => { if (session === S) endSession(); }, 1500);
       }

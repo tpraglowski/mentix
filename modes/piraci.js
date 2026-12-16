@@ -609,7 +609,7 @@
       if (dead) return;
       if (m.k === 's') {
         chests = m.c;
-        others = m.p.map(a => { const i = names.get(a[0]) || ['?', 'lis']; return { n: a[0], name: i[0], avatar: i[1], x: a[1], y: a[2], pirate: !!a[3], carry: !!a[4], shield: !!a[5], busy: !!a[6] }; });
+        others = m.p.map(a => { const i = names.get(a[0]) || ['?', 'lis']; return { n: a[0], name: a[0] === self.n ? ctx.me.name : i[0], avatar: i[1], x: a[1], y: a[2], pirate: !!a[3], carry: !!a[4], shield: !!a[5], busy: !!a[6] }; });
         const mine = others.find(p => p.n === self.n);
         self.carry = !!(mine && mine.carry);
       } else if (m.k === 'r') {
