@@ -239,13 +239,19 @@
     onAuth(c);
   });
 
+  // cenzura: autor widzi swoją nazwę normalnie, inni — z gwiazdkami
+  const isMine = q => !q.remote || !!(cloudApi && q.ownerUid && q.ownerUid === cloudApi.uid);
+  const titleOf = q => (isMine(q) ? q.title : Q.censor(q.title, true));
+  const descOf = q => (isMine(q) ? q.desc : Q.censor(q.desc, true));
+  const authorOf = q => (q.author ? (isMine(q) ? q.author : Q.censor(q.author)) : 'anonim');
+
   function setCard(q, onFavChange) {
     return h('div', { class: 'set-card' },
       h('button', { class: 'set-main', onclick: () => setDetail(q) },
         h('span', { class: 'set-emoji' }, q.emoji || '📝'),
-        h('strong', { class: 'set-title' }, q.title),
-        q.desc ? h('span', { class: 'set-desc' }, q.desc) : null,
-        h('span', { class: 'muted small' }, pytan(q.questions.length) + (q.builtin ? ' · wbudowany' : q.remote ? ' · autor: ' + (q.author || 'anonim') : ' · twój'),
+        h('strong', { class: 'set-title' }, titleOf(q)),
+        q.desc ? h('span', { class: 'set-desc' }, descOf(q)) : null,
+        h('span', { class: 'muted small' }, pytan(q.questions.length) + (q.builtin ? ' · wbudowany' : q.remote ? ' · autor: ' + authorOf(q) : ' · twój'),
           q.visibility === 'private' ? h('span', { class: 'badge' }, '🔒 Prywatny') : null,
           !q.builtin && !q.remote && q.visibility !== 'private' && q.cloud === false ? h('span', { class: 'badge warn', title: 'Nie udało się wysłać do wspólnej bazy — spróbuję ponownie przy następnym wejściu' }, '⚠️ tylko lokalnie') : null)),
       favButton(q, 'fav', onFavChange),
@@ -278,7 +284,7 @@
     });
     const draw = () => {
       const t = search.value.trim().toLowerCase();
-      const list = all.filter(q => !t || q.title.toLowerCase().includes(t));
+      const list = all.filter(q => !t || titleOf(q).toLowerCase().includes(t));
       grid.replaceChildren(...(list.length ? list.map(q => setCard(q)) : [h('p', { class: 'muted' }, 'Nic nie znaleziono.')]));
     };
     search.oninput = draw;
@@ -332,15 +338,15 @@
 
   function setDetail(q) {
     const backTo = current;
-    const copy = () => editQuiz(Object.assign(JSON.parse(JSON.stringify(q)), { id: null, builtin: false, title: q.title + ' (kopia)' }));
+    const copy = () => editQuiz(Object.assign(JSON.parse(JSON.stringify(q)), { id: null, builtin: false, title: titleOf(q) + ' (kopia)', desc: descOf(q) }));
     dash(current,
       back(() => go(backTo)),
       h('div', { class: 'set-hero' },
         h('span', { class: 'set-emoji big' }, q.emoji || '📝'),
         h('div', { class: 'grow' },
-          h('h2', {}, q.title),
-          q.desc ? h('p', { class: 'set-desc big' }, q.desc) : null,
-          h('p', { class: 'muted' }, pytan(q.questions.length) + (q.builtin ? ' · wbudowany' : q.remote ? ' · autor: ' + (q.author || 'anonim') : ' · twój') + (q.visibility === 'private' ? ' · 🔒 prywatny' : ' · 🌍 publiczny')),
+          h('h2', {}, titleOf(q)),
+          q.desc ? h('p', { class: 'set-desc big' }, descOf(q)) : null,
+          h('p', { class: 'muted' }, pytan(q.questions.length) + (q.builtin ? ' · wbudowany' : q.remote ? ' · autor: ' + authorOf(q) : ' · twój') + (q.visibility === 'private' ? ' · 🔒 prywatny' : ' · 🌍 publiczny')),
           h('div', { class: 'btn-row left tight' },
             btn('Hostuj', () => pickMode(q, 'host'), 'big'),
             btn('Solo', () => pickMode(q, 'solo'), 'big ghost'),
@@ -372,7 +378,7 @@
       : playSolo(quiz, mode, dur * 60000);
     screen(
       back(home),
-      h('h2', {}, (quiz.emoji || '📝') + ' ' + quiz.title + ' — wybierz tryb gry'),
+      h('h2', {}, (quiz.emoji || '📝') + ' ' + titleOf(quiz) + ' — wybierz tryb gry'),
       h('div', { class: 'row' }, h('span', { class: 'label' }, 'Czas gry:'), chips),
       Q.modes.length
         ? h('div', { class: 'cards modes' }, Q.modes.map(m =>
@@ -563,11 +569,12 @@
       try { S.peer && S.peer.destroy(); } catch (e) {}
     };
     const unit = mode.unit || 'pkt';
+    const openTitle = Q.censor(quiz.title, true);   // ekran hosta i telefony graczy widzą wszyscy
     const players = () => [...S.players.values()].filter(p => !p.left);
     const ranking = () => players().map(p => ({ name: p.name, avatar: p.avatar, score: p.score })).sort((a, b) => b.score - a.score);
     const send = (conn, msg) => { try { if (conn.open) conn.send(msg); } catch (e) { console.warn(e); } };
     const broadcast = msg => players().forEach(p => send(p.conn, msg));
-    const startMsg = () => ({ t: 'start', quiz: { id: quiz.id, title: quiz.title, questions: quiz.questions }, modeId: mode.id, remainingMs: Math.max(0, S.endsAt - Date.now()) });
+    const startMsg = () => ({ t: 'start', quiz: { id: quiz.id, title: openTitle, questions: quiz.questions }, modeId: mode.id, remainingMs: Math.max(0, S.endsAt - Date.now()) });
 
     let view = () => {};
     const redraw = () => { if (S.drawT) return; S.drawT = setTimeout(() => { S.drawT = 0; if (session === S) view(); }, 80); };
@@ -589,7 +596,7 @@
           h('div', { class: 'lobby-pin' }, h('p', { class: 'muted' }, 'Wejdź na ', h('b', {}, site), ' i wpisz PIN:'), pinEl, status),
           qrBox,
           h('div', { class: 'lobby-info' },
-            h('div', {}, (quiz.emoji || '📝') + ' ', h('b', {}, quiz.title)),
+            h('div', {}, (quiz.emoji || '📝') + ' ', h('b', {}, openTitle)),
             h('div', {}, mode.icon + ' ', h('b', {}, mode.name)),
             h('div', {}, '⏱ ', h('b', {}, mmss(durationMs))),
             h('div', {}, '👥 Graczy: ', h('b', {}, count)),
@@ -659,7 +666,7 @@
         let shown = clean;
         for (let i = 2; players().some(p => p.name.toLowerCase() === shown.toLowerCase() && p.conn.peer !== conn.peer); i++) shown = clean + ' ' + i;
         S.players.set(conn.peer, { name: shown, raw: name, avatar, score: 0, conn });
-        send(conn, { t: 'joined', name, shown, quizTitle: quiz.title, modeName: mode.icon + ' ' + mode.name });
+        send(conn, { t: 'joined', name, shown, quizTitle: openTitle, modeName: mode.icon + ' ' + mode.name });
         if (S.phase === 'game') { if (S.world) S.world.join(conn.peer, { name: shown, avatar }); send(conn, startMsg()); }
         redraw();
       } else if (msg.t === 'avatar') {
@@ -695,7 +702,7 @@
       const smallPin = h('span', { class: 'small-pin' }, 'PIN: ' + S.pin);
       screen(h('div', { class: 'host-game' },
         h('div', { class: 'host-top' },
-          h('div', {}, h('b', {}, mode.icon + ' ' + mode.name), ' · ' + quiz.title, ' · ', smallPin),
+          h('div', {}, h('b', {}, mode.icon + ' ' + mode.name), ' · ' + openTitle, ' · ', smallPin),
           timeEl,
           btn('Zakończ teraz', () => { if (confirm('Zakończyć grę teraz?')) finish(); }, 'ghost'))
         , S.world && S.world.view ? h('div', { class: 'host-world' }, stage, board) : board));
@@ -969,6 +976,7 @@
         h('span', { class: 'acct-ic' }, '👤'),
         h('strong', { class: 'grow' }, u.login, u.uid === me ? ' (Ty)' : ''),
         h('span', { class: 'badge' + (u.role === 'admin' ? ' admin' : '') }, u.role === 'admin' ? '🛡️ Admin' : 'Użytkownik'),
+        Q.censor(u.login) !== u.login ? h('span', { class: 'badge warn' }, '⚠️ brzydki login') : null,
         u.uid === me || u.boot ? h('span', { class: 'muted small' }, u.boot ? 'główny admin' : '') :
           btn(u.role === 'admin' ? 'Odbierz admina' : 'Daj admina', async () => {
             const role = u.role === 'admin' ? 'user' : 'admin';
@@ -984,6 +992,7 @@
       sets.replaceChildren(...(list.length ? list.map(q => h('div', { class: 'admin-row' },
         h('span', { class: 'set-emoji small-ic' }, q.emoji),
         h('div', { class: 'grow' }, h('strong', {}, q.title), h('div', { class: 'muted small' }, pytan(q.questions.length) + ' · autor: ' + (q.author || 'anonim'))),
+        Q.censor(q.title, true) !== q.title || Q.censor(q.desc, true) !== (q.desc || '') ? h('span', { class: 'badge warn' }, '⚠️ brzydka nazwa lub opis') : null,
         btn('Podgląd', () => setDetail(q), 'small ghost'),
         btn('Usuń', () => adminDelete(q, adminPanel), 'small danger')
       )) : [h('p', { class: 'muted' }, 'Nie ma jeszcze publicznych zestawów.')]));
