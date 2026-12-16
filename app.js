@@ -326,7 +326,9 @@
           return c;
         }))
         : emptyBox('🗂️', 'Nie masz jeszcze własnych zestawów.', null, btn('Stwórz pierwszy zestaw', () => go('kreator'))),
-      h('p', { class: 'muted small' }, 'Zestawy zapisują się w tej przeglądarce. Żeby przenieść zestaw na inny komputer, użyj Eksport / Importuj.'));
+      h('p', { class: 'muted small' }, account()
+        ? 'Zestawy zapisują się na Twoim koncie. Zaloguj się na innym urządzeniu, a też tam będą.'
+        : 'Bez konta zestawy zapisują się tylko w tej przeglądarce. Załóż konto, żeby mieć je na każdym urządzeniu.'));
   }
 
   function setDetail(q) {
