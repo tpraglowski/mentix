@@ -13,6 +13,8 @@
     shieldSpawn: 3000, shieldPick: 2500,     // ile ms nie można złapać
     pickTimeout: 10000,                      // po tylu ms skrzynka wybiera się sama
     chestRespawn: 3500,
+    chestDist: 200,                          // tak daleko od skrzynek pojawia się gracz (50 = jedno pole)
+    pirateDist: 350,                         // i tak daleko od piratów
     botsSolo: 5, minPlayers: 4               // boty w solo / gdy w grze jest tylko 1 osoba
   };
 
@@ -116,13 +118,22 @@
 
     // --- skrzynie ---
     const chestGoal = () => Math.min(20, Math.max(7, 4 + players.size));
-    function spawnChest() {
-      let best = null, bd = -1;
-      for (let i = 0; i < 12; i++) {
-        const c = mid(Q.pick(LAND));
-        const d = Math.min(400, ...chests.map(o => dist(o, c)), ...all().filter(p => p.state === 'play').map(p => dist(p, c)));
-        if (d > bd) { bd = d; best = c; }
+    // losowe pole, które jest co najmniej tak daleko od podanych rzeczy; jak się nie da — najlepsze możliwe
+    function place(rules) {
+      let best = null, bs = -1;
+      for (const f of Q.shuffle(LAND.slice())) {
+        const c = mid(f);
+        let score = 1;
+        for (const [list, min] of rules) for (const o of list) score = Math.min(score, dist(o, c) / min);
+        if (score >= 1) return c;
+        if (score > bs) { bs = score; best = c; }
       }
+      return best;
+    }
+    function spawnChest() {
+      // nie obok graczy (także tych, którzy zaraz wrócą po pytaniu) i nie obok innych skrzynek
+      const ps = all().filter(p => p.state !== 'quiz' || p.back);
+      const best = place([[chests, 150], [ps, CFG.chestDist]]);
       chests.push({ id: nextChest++, x: best.x, y: best.y });
     }
     const chestGone = () => waiting.push(now() + CFG.chestRespawn);
@@ -183,11 +194,7 @@
       p.back = null;
       if (back) c = back;
       else if (p.team === 'p') c = { x: Q.pick([2.5, 3.5]) * T, y: Q.randInt(13, 14) * T + 25 };
-      else {
-        const ps = team('p').filter(x => x.state === 'play');
-        let bd = -1;
-        for (let i = 0; i < 10; i++) { const t = mid(Q.pick(LAND)); const d = Math.min(600, ...ps.map(x => dist(x, t))); if (d > bd) { bd = d; c = t; } }
-      }
+      else c = place([[chests, CFG.chestDist], [team('p').filter(x => x.state === 'play'), CFG.pirateDist]]);
       p.x = c.x; p.y = c.y; p.state = 'play'; p.shield = now() + (back ? CFG.shieldPick : CFG.shieldSpawn); p.movedAt = now(); p.path = null;
       sendYou(p);
     }
