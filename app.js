@@ -459,6 +459,7 @@
 
     const ctx = {
       root, quiz: o.quiz, me: o.me, solo: !!o.solo, unit,
+      net: o.net || null,       // łączność ze wspólnym światem (tylko tryby z world)
       get ended() { return ended; },
       ask, toast, setScore,
       addScore: n => setScore(score + n),
@@ -476,6 +477,7 @@
       document.removeEventListener('keydown', keyHandler);
       endFns.forEach(f => { try { f(); } catch (e) { console.error(e); } });
       if (typeof modeCleanup === 'function') { try { modeCleanup(); } catch (e) { console.error(e); } }
+      if (o.net && o.net.close) o.net.close();
       return true;
     }
     function timeUp() {
@@ -496,11 +498,23 @@
     return { stop: timeUp, getScore: () => score };
   }
 
+  // solo w trybie ze wspólnym światem: świat działa w tej samej karcie (z botami)
+  function localNet(quiz, mode, durationMs) {
+    let handler = null, open = true;
+    const world = mode.world({
+      quiz, durationMs, solo: true, setScore() {},
+      send: (id, m) => { if (id === 'me') queueMicrotask(() => { if (open && handler) handler(m); }); }
+    });
+    world.join('me', { name: me.name, avatar: me.avatar });
+    return { send: m => { if (open) world.msg('me', m); }, onMsg: fn => { handler = fn; }, close: () => { open = false; world.stop(); } };
+  }
+
   function playSolo(quiz, mode, durationMs) {
     endSession();
     if (!me.name) me.name = 'Ty';
     playGame({
       quiz, mode, durationMs, me, solo: true,
+      net: mode.world ? localNet(quiz, mode, durationMs) : null,
       onTimeUp(score, root) {
         const k = 'qzl_best_' + quiz.id + '_' + mode.id;
         let best = 0; try { best = Number(localStorage.getItem(k)) || 0; } catch (e) {}
@@ -536,9 +550,10 @@
   function hostGame(quiz, mode, durationMs) {
     endSession();
     if (typeof Peer === 'undefined') { alert('Nie udało się wczytać biblioteki do gry online (PeerJS). Sprawdź internet i odśwież stronę.'); return; }
-    const S = session = { role: 'host', peer: null, players: new Map(), phase: 'lobby', endsAt: 0, timer: 0, boardTimer: 0, drawT: 0, pin: '' };
+    const S = session = { role: 'host', peer: null, players: new Map(), phase: 'lobby', world: null, endsAt: 0, timer: 0, boardTimer: 0, drawT: 0, pin: '' };
     S.dispose = () => {
       clearInterval(S.timer); clearInterval(S.boardTimer); clearTimeout(S.drawT);
+      if (S.world) S.world.stop();
       S.players.forEach(p => { try { p.conn.send({ t: 'hostLeft' }); p.conn.close(); } catch (e) {} });
       try { S.peer && S.peer.destroy(); } catch (e) {}
     };
@@ -619,7 +634,7 @@
         conn.on('close', () => {
           const p = S.players.get(conn.peer);
           if (!p || p.conn !== conn) return;
-          if (S.phase === 'lobby') S.players.delete(conn.peer); else p.left = true;
+          if (S.phase === 'lobby') S.players.delete(conn.peer); else { p.left = true; if (S.world) S.world.leave(conn.peer); }
           redraw();
         });
       });
@@ -636,14 +651,17 @@
         const avatar = AVATARS.includes(msg.avatar) ? msg.avatar : AVATARS[0];
         S.players.set(conn.peer, { name, avatar, score: 0, conn });
         send(conn, { t: 'joined', name, quizTitle: quiz.title, modeName: mode.icon + ' ' + mode.name });
-        if (S.phase === 'game') send(conn, startMsg());
+        if (S.phase === 'game') { if (S.world) S.world.join(conn.peer, { name, avatar }); send(conn, startMsg()); }
         redraw();
       } else if (msg.t === 'avatar') {
         const p = S.players.get(conn.peer);
         if (p && S.phase === 'lobby' && AVATARS.includes(msg.avatar)) { p.avatar = msg.avatar; redraw(); }
       } else if (msg.t === 'score') {
         const p = S.players.get(conn.peer);
-        if (p && S.phase === 'game') { p.score = Math.max(0, Math.min(1e12, Math.round(Number(msg.score) || 0))); redraw(); }
+        if (p && S.phase === 'game' && !S.world) { p.score = Math.max(0, Math.min(1e12, Math.round(Number(msg.score) || 0))); redraw(); }
+      } else if (msg.t === 'w') {
+        const p = S.players.get(conn.peer);
+        if (p && !p.left && S.world && S.phase === 'game' && msg.m && typeof msg.m === 'object') S.world.msg(conn.peer, msg.m);
       }
     }
 
@@ -652,16 +670,27 @@
       if (!players().length) return;
       S.phase = 'game';
       S.endsAt = Date.now() + durationMs;
+      if (mode.world) {
+        // wspólny świat: host liczy wszystko, gracze tylko się ruszają
+        S.world = mode.world({
+          quiz, durationMs, solo: false,
+          send: (id, m) => { const p = S.players.get(id); if (p && !p.left) send(p.conn, { t: 'w', m }); },
+          setScore: (id, n) => { const p = S.players.get(id); if (p) { p.score = Math.max(0, Math.min(1e12, Math.round(n))); redraw(); } }
+        });
+        shuffle([...S.players.entries()].filter(([, p]) => !p.left)).forEach(([id, p]) => S.world.join(id, { name: p.name, avatar: p.avatar }));
+      }
       broadcast(startMsg());
       const timeEl = h('div', { class: 'host-time' }, mmss(durationMs));
       const board = h('div', { class: 'board' });
+      const stage = h('div', { class: 'host-stage' });
       const smallPin = h('span', { class: 'small-pin' }, 'PIN: ' + S.pin);
       screen(h('div', { class: 'host-game' },
         h('div', { class: 'host-top' },
           h('div', {}, h('b', {}, mode.icon + ' ' + mode.name), ' · ' + quiz.title, ' · ', smallPin),
           timeEl,
           btn('Zakończ teraz', () => { if (confirm('Zakończyć grę teraz?')) finish(); }, 'ghost'))
-        , board));
+        , S.world && S.world.view ? h('div', { class: 'host-world' }, stage, board) : board));
+      if (S.world && S.world.view) onLeave(S.world.view(stage));
       view = () => {
         const r = ranking();
         const max = Math.max(1, ...r.map(p => p.score));
@@ -686,6 +715,7 @@
       if (S.phase !== 'game') return;
       S.phase = 'end';
       clearInterval(S.timer); clearInterval(S.boardTimer);
+      if (S.world) S.world.stop();
       const r = ranking();
       broadcast({ t: 'end', ranking: r, unit });
       view = () => {};
@@ -793,10 +823,13 @@
         S.unit = mode.unit || 'pkt';
         S.game = playGame({
           quiz, mode, me, durationMs: Number(msg.remainingMs) || 60000,
-          onScore: s => { S.score = s; sendScore(); },
+          net: mode.world ? { send: m => { try { S.conn.send({ t: 'w', m }); } catch (e) {} }, onMsg: fn => { S.onWorld = fn; }, close: () => { S.onWorld = null; } } : null,
+          onScore: s => { S.score = s; if (!mode.world) sendScore(); },
           getBoard: () => S.board.slice(),
           onTimeUp: (s, root) => { root.firstChild.append(h('p', { class: 'waiting' }, h('span', { class: 'dots' }), 'Czekamy na wyniki…')); }
         });
+      } else if (msg.t === 'w') {
+        if (S.onWorld && msg.m) S.onWorld(msg.m);
       } else if (msg.t === 'board') {
         if (Array.isArray(msg.top)) S.board = msg.top;
       } else if (msg.t === 'end') {

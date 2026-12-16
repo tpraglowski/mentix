@@ -27,6 +27,8 @@
 //   ctx.h(tag, atrybuty, ...dzieci) – szybkie tworzenie elementów HTML
 //   ctx.randInt(a, b), ctx.pick(lista), ctx.shuffle(lista), await ctx.sleep(ms)
 //
+//  Tryb, w którym gracze widzą się na wspólnej mapie, dodaje jeszcze pole `world` (przykład: piraci.js).
+//
 //  start(ctx) może zwrócić funkcję sprzątającą (wywoływana na koniec).
 
 Q.registerMode({
