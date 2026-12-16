@@ -554,7 +554,7 @@
       send: (id, m) => { if (id === 'me') queueMicrotask(() => { if (open && handler) handler(m); }); }
     });
     world.join('me', { name: me.name, avatar: me.avatar });
-    return { send: m => { if (open) world.msg('me', m); }, onMsg: fn => { handler = fn; }, close: () => { open = false; world.stop(); } };
+    return { view: world.view, send: m => { if (open) world.msg('me', m); }, onMsg: fn => { handler = fn; }, close: () => { open = false; world.stop(); } };
   }
 
   function playSolo(quiz, mode, durationMs) {

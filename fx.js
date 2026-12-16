@@ -258,6 +258,6 @@
     }, { passive: true });
   }
 
-  Q.fx = { calm, INTRO, GOLD, ORANGE, burst, burstEl, smoke, confetti, fireworks, flyCoins, count, quake, flash, letters, words, flip, trick, intro, lastSeconds, center, anim };
+  Q.fx = { calm, scenes: SCENES, INTRO, GOLD, ORANGE, burst, burstEl, smoke, confetti, fireworks, flyCoins, count, quake, flash, letters, words, flip, trick, intro, lastSeconds, center, anim };
   backdrop(); splash();
 })();
