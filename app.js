@@ -23,6 +23,15 @@
     enter(0, 26);
   }
   const onLeave = fn => screenCleanups.push(fn);
+  // motyw kolorów strony na czas gry (np. niebieski w KuponeŻach); null = zwykły pomarańczowy
+  const BLUE = ['#1f6fff', '#5fb0ff', '#ffd93d', '#9ccbff', '#0b49c9', '#ffffff'], WARM = fx.ORANGE.slice();
+  function setTheme(id) {
+    id = id === 'kupon' ? id : '';
+    if ((document.body.dataset.theme || '') === id) return;
+    document.body.dataset.theme = id;
+    fx.ORANGE.splice(0, fx.ORANGE.length, ...(id ? BLUE : WARM));
+    if (id && !fx.calm) { const w = h('div', { class: 'kz-wave', 'aria-hidden': 'true' }); document.body.append(w); setTimeout(() => w.remove(), 950); }
+  }
 
   // sesja sieciowa (host albo gracz) — przeżywa zmianę ekranów
   let session = null;
@@ -99,6 +108,7 @@
   function dash(id, ...nodes) {
     const same = shownId === id && document.body.classList.contains('dash');
     const at = x => SECTIONS.findIndex(q => q.id === x), dir = Math.sign(at(id) - at(shownId));
+    setTheme(null);
     screen(...nodes);
     // odświeżenie tej samej strony bez ruchu, inna sekcja wjeżdża z tej strony, po której leży w menu
     if (same) app.classList.remove('enter'); else enter(dir * 80, dir ? 0 : 26);
@@ -327,7 +337,7 @@
       chips,
       status,
       grid,
-      h('p', { class: 'foot muted' }, 'Tryby gry: ', Q.modes.map(m => m.icon + ' ' + m.name).join(' · ')));
+      h('p', { class: 'foot muted' }, 'Tryby gry: ', Q.modes.filter(m => !m.adminOnly).map(m => m.icon + ' ' + m.name).join(' · ')));
   }
 
   function favorites() {
@@ -406,6 +416,8 @@
       }, d + ' min')));
     }
     drawChips();
+    setTheme(null);
+    const modes = Q.modes.filter(m => (!m.adminOnly || isAdmin()) && (!m.hostOnly || purpose === 'host'));
     const startWith = mode => purpose === 'host'
       ? hostGame(quiz, mode, dur * 60000)
       : playSolo(quiz, mode, dur * 60000);
@@ -413,12 +425,13 @@
       back(home),
       h('h2', {}, (quiz.emoji || '📝') + ' ' + titleOf(quiz) + ' — wybierz tryb gry'),
       h('div', { class: 'row' }, h('span', { class: 'label' }, 'Czas gry:'), chips),
-      Q.modes.length
-        ? h('div', { class: 'cards modes' }, Q.modes.map(m =>
+      modes.length
+        ? h('div', { class: 'cards modes' }, modes.map(m =>
           h('button', { class: 'card mode-card', style: { '--mc': m.color || '#ff7a00' }, onclick: () => startWith(m) },
             h('span', { class: 'card-emoji' }, m.icon),
-            h('strong', {}, m.name),
+            h('strong', {}, m.title ? m.title() : m.name),
             h('span', { class: 'muted' }, m.desc),
+            m.adminOnly ? h('span', { class: 'author' }, '🔒 widzi tylko admin') : null,
             m.author ? h('span', { class: 'author' }, 'autor: ' + m.author) : null
           )))
         : h('p', {}, 'Brak trybów gry — dodaj plik w folderze modes/.')
@@ -627,6 +640,9 @@
   function hostGame(quiz, mode, durationMs) {
     endSession();
     if (typeof Peer === 'undefined') { alert('Nie udało się wczytać biblioteki do gry online (PeerJS). Sprawdź internet i odśwież stronę.'); return; }
+    if (mode.prepare && !mode.prepare(quiz).length) { alert('W tym zestawie nie ma pytań, które pasują do trybu ' + mode.name + '.'); return; }
+    if (mode.duration) durationMs = mode.duration(quiz);
+    setTheme(mode.theme);
     const S = session = { role: 'host', peer: null, players: new Map(), phase: 'lobby', world: null, endsAt: 0, playAt: 0, intro: null, timer: 0, boardTimer: 0, drawT: 0, pin: '' };
     S.dispose = () => {
       clearInterval(S.timer); clearInterval(S.boardTimer); clearTimeout(S.drawT);
@@ -641,7 +657,7 @@
     const ranking = () => players().map(p => ({ name: p.name, avatar: p.avatar, score: p.score })).sort((a, b) => b.score - a.score);
     const send = (conn, msg) => { try { if (conn.open) conn.send(msg); } catch (e) { console.warn(e); } };
     const broadcast = msg => players().forEach(p => send(p.conn, msg));
-    const startMsg = () => ({ t: 'start', quiz: { id: quiz.id, title: openTitle, questions: quiz.questions }, modeId: mode.id, remainingMs: Math.max(0, S.endsAt - Date.now()), introMs: Math.max(0, S.playAt - Date.now()) });
+    const startMsg = () => ({ t: 'start', quiz: { id: quiz.id, title: openTitle, questions: mode.prepare ? [] : quiz.questions }, modeId: mode.id, remainingMs: Math.max(0, S.endsAt - Date.now()), introMs: Math.max(0, S.playAt - Date.now()) });
 
     let view = () => {};
     const redraw = () => { if (S.drawT) return; S.drawT = setTimeout(() => { S.drawT = 0; if (session === S) view(); }, 80); };
@@ -664,8 +680,8 @@
           qrBox,
           h('div', { class: 'lobby-info' },
             h('div', {}, (quiz.emoji || '📝') + ' ', h('b', {}, openTitle)),
-            h('div', {}, mode.icon + ' ', h('b', {}, mode.name)),
-            h('div', {}, '⏱ ', h('b', {}, mmss(durationMs))),
+            h('div', {}, mode.icon + ' ', h('b', {}, mode.title ? mode.title() : mode.name)),
+            mode.lobbyInfo ? h('div', {}, '❓ ', h('b', {}, mode.lobbyInfo(quiz))) : h('div', {}, '⏱ ', h('b', {}, mmss(durationMs))),
             h('div', {}, '👥 Graczy: ', h('b', {}, count)),
             startBtn)),
         list,
@@ -752,7 +768,7 @@
         let shown = clean;
         for (let i = 2; players().some(p => p.name.toLowerCase() === shown.toLowerCase() && p.conn.peer !== conn.peer); i++) shown = clean + ' ' + i;
         S.players.set(conn.peer, { name: shown, raw: name, avatar, score: 0, conn });
-        send(conn, { t: 'joined', name, shown, quizTitle: openTitle, modeName: mode.icon + ' ' + mode.name });
+        send(conn, { t: 'joined', name, shown, quizTitle: openTitle, modeName: mode.icon + ' ' + mode.name, theme: mode.theme });
         if (S.phase === 'game') { if (S.world) S.world.join(conn.peer, { name: shown, avatar }); send(conn, startMsg()); }
         redraw();
       } else if (msg.t === 'avatar') {
@@ -776,7 +792,7 @@
       if (mode.world) {
         // wspólny świat: host liczy wszystko, gracze tylko się ruszają
         S.world = mode.world({
-          quiz, durationMs, solo: false,
+          quiz, durationMs, solo: false, finish: () => finish(),
           send: (id, m) => { const p = S.players.get(id); if (p && !p.left) send(p.conn, { t: 'w', m }); },
           setScore: (id, n) => { const p = S.players.get(id); if (p) { p.score = Math.max(0, Math.min(1e12, Math.round(n))); redraw(); } }
         });
@@ -856,6 +872,7 @@
   // ---------- GRACZ ----------
   function joinScreen(pin, error) {
     endSession();
+    setTheme(null);
     const name = h('input', { class: 'name-input', maxlength: '16', placeholder: 'Twój nick', value: me.name || (account() ? account().login : ''), autocomplete: 'off' });
     const go = () => {
       const n = name.value.replace(/\s+/g, ' ').trim();
@@ -918,6 +935,7 @@
         S.phase = 'lobby';
         clearTimeout(S.to);
         me.name = msg.name;
+        setTheme(msg.theme);
         S.shown = msg.shown || msg.name;      // tak widzą mnie inni (nick po cenzurze)
         const preview = h('button', { class: 'skin-big', title: 'Kliknij mnie!', onclick: () => fx.trick(preview.firstChild) }, Q.skins.el(me.avatar, '', true));
         const avas = h('div', { class: 'avatars' }), cols = h('div', { class: 'skin-colors' });
@@ -955,7 +973,7 @@
         const mode = findMode(msg.modeId);
         if (!mode) { fail('Nie znam trybu gry „' + msg.modeId + '”. Odśwież stronę.'); return; }
         const quiz = msg.quiz;
-        if (!quiz || !Array.isArray(quiz.questions) || !quiz.questions.length) { fail('Host wysłał pusty quiz.'); return; }
+        if (!quiz || !Array.isArray(quiz.questions) || (!quiz.questions.length && !mode.prepare)) { fail('Host wysłał pusty quiz.'); return; }
         S.phase = 'game';
         S.unit = mode.unit || 'pkt';
         S.game = playGame({
