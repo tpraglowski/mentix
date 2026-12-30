@@ -1,6 +1,7 @@
 // MENTIX — wbudowane zestawy: narzędzia do tworzenia + matematyka (wyniki liczy program).
 // Q.sets.text(kat, emoji, tytuł, opis, tekst): jedna linia = jedno pytanie
 //   pytanie|dobra|zła|zła|zła     +zdanie prawdziwe     -zdanie fałszywe     ~polecenie|1.|2.|3.|4. (kolejność)     =pytanie|odpowiedź|inna dobra
+//   !słowo z błędem = co znaczy|pytanie|dobra|zła|zła|zła   (podstępne: literówka jest celowa)
 // Q.sets.pairs(kat, emoji, tytuł, opis, wzór, wzórOdwrotny, 'a=b;c=d'): pytania z par, złe odpowiedzi z tej samej listy
 // Q.sets.gen(emoji, tytuł, opis, ile, r => ({ q, a, w }))  losuje zawsze tak samo (ziarno z tytułu)
 (function () {
@@ -27,6 +28,7 @@
   Q.sets.text = (cat, emoji, title, desc, text) => put(cat, emoji, title, desc, text.trim().split('\n').map(l => {
     l = l.trim(); const k = l[0];
     if (k === '+' || k === '-') return { type: 'tf', q: l.slice(1), c: k === '+' ? 0 : 1 };
+    if (k === '!') { const [trick, q, ...a] = l.slice(1).split('|').map(x => x.trim()); return { q, a, c: 0, trick }; }
     const p = (k === '~' || k === '=' ? l.slice(1) : l).split('|').map(x => x.trim());
     if (k === '~') return { type: 'order', q: p[0], items: p.slice(1) };
     if (k === '=') return { type: 'input', q: p[0], accept: p.slice(1) };

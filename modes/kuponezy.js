@@ -13,7 +13,10 @@
   function prepare(quiz) {
     const S = v => String(v == null ? '' : v).trim(), same = (a, b) => Q.qtypes.norm(a) === Q.qtypes.norm(b);
     const typed = quiz.questions.filter(q => q.type === 'input').map(q => S(q.accept[0]));
-    return Q.shuffle(quiz.questions.map(q => {
+    // zestaw z podstępnymi pytaniami: 10 pytań, w tym zawsze 3 podstępne
+    const tricks = quiz.questions.filter(q => q.trick), list = tricks.length < 3 ? quiz.questions
+      : Q.shuffle(tricks).slice(0, 3).concat(Q.shuffle(quiz.questions.filter(q => !q.trick)).slice(0, 7));
+    return Q.shuffle(list.map(q => {
       let text = S(q.q), opts;
       if (q.type === 'tf') return { q: text, a: ['Prawda', 'Fałsz'], ok: [q.c === 1 ? 1 : 0] };
       if (q.type === 'order') { text += ' Co jest pierwsze?'; opts = q.items.map((t, i) => [S(t), i === 0]); opts = [opts[0]].concat(Q.shuffle(opts.slice(1)).slice(0, 3)); }
@@ -21,7 +24,7 @@
       else opts = q.a.map((t, i) => [S(t), q.type === 'multi' ? q.cs.includes(i) : i === q.c]);
       opts = Q.shuffle(opts.filter(o => o[0]));
       const ok = opts.map((o, i) => (o[1] ? i : -1)).filter(i => i >= 0);
-      return opts.length > 1 && ok.length ? { q: text, a: opts.map(o => o[0]), ok } : null;
+      return opts.length > 1 && ok.length ? { q: text, a: opts.map(o => o[0]), ok, trick: q.trick } : null;
     }).filter(Boolean)).slice(0, MAX);
   }
 
@@ -80,6 +83,7 @@
         const got = [...P.values()].filter(p => p.pick >= 0).length;
         if (changed && ph === 'open') { const b = main.querySelector('.kz-time i'); b.style.animationDuration = OPEN + 'ms'; b.classList.add('run'); fx.quake(main.firstChild, 5); }
         if (changed && ph === 'show') {
+          if (q.trick) main.append(h('div', { class: 'kz-trick' }, '🎣 Haczyk! ' + q.trick));
           const list = [...P.values()], most = Math.max(1, ...ans.map((_, i) => list.filter(p => p.pick === i).length));
           ans.forEach((a, i) => {
             const ps = list.filter(p => p.pick === i), good = q.ok.includes(i);

@@ -1231,4 +1231,57 @@ Jakiego koloru są Minionki?|żółte|niebieskie|zielone|czerwone
 Pies detektywów z „Tajemniczej Spółki” to…|Scooby-Doo|Pluto|Reksio|Azor
 Bolek i…|Lolek|Reksio|Tytus|Jacek
 Za kim goni kot Tom?|za myszą Jerrym|za psem Spikiem|za kanarkiem|za królikiem`);
+
+  // Podstępny zestaw: słowo z literówką znaczy coś innego (słowniczek jest na początku wierszy z „!”). Na 10 pytań 3 takie.
+  T('inn', '🎣', 'Milionerzy z haczykiem', 'Łatwe pytania, ale czytaj uważnie: słowo z błędem znaczy co innego!', `
+Ile dni ma tydzień?|7|5|10|12
+Jaki kolor ma dojrzały banan?|żółty|niebieski|czerwony|fioletowy
+Ile nóg ma pies?|4|2|6|8
+Stolica Polski to…|Warszawa|Kraków|Gdańsk|Poznań
+Co daje krowa?|mleko|miód|jajka|wełnę
+Ile miesięcy ma rok?|12|10|7|24
+Kto gasi pożary?|strażak|piekarz|listonosz|fryzjer
+!najwyrzsza = najniższa|Która z tych gór jest najwyrzsza?|Łysica|Mount Everest|Rysy|Śnieżka
+!dodadź = odjąć|Ile to jest 10 dodadź 4?|6|14|40|7
+!zimom = latem|Który z tych miesięcy jest zimom?|lipiec|styczeń|kwiecień|październik
+Ile to jest 5 + 5?|10|55|25|0
+Gdzie mieszkają pszczoły?|w ulu|w norze|w budzie|w akwarium
+Ile kół ma zwykły rower?|2|3|4|1
+Jakie zwierzę mówi „miau”?|kot|pies|krowa|kura
+Czym piszemy po tablicy szkolnej?|kredą|łyżką|grzebieniem|młotkiem
+Z czego robi się frytki?|z ziemniaków|z marchewek|z jabłek|z ryżu
+Na jakiej planecie mieszkamy?|na Ziemi|na Marsie|na Wenus|na Jowiszu
+!najszypsze = najwolniejsze|Które z tych zwierząt jest najszypsze?|żółw|gepard|koń|pies
+!na gurze = na dole|Jaki kolor jest na gurze polskiej flagi?|czerwony|biały|niebieski|zielony
+!gożkie = słodkie|Co z tego jest gożkie?|miód|kawa bez cukru|cytryna|sól
+Ile minut ma godzina?|60|100|24|30
+Jaki kolor powstaje z żółtego i niebieskiego?|zielony|czerwony|biały|czarny
+Kto przynosi prezenty 6 grudnia?|Mikołaj|Zajączek|Wróżka Zębuszka|Bałwan
+Ile boków ma trójkąt?|3|4|5|6
+Co świeci na niebie w dzień?|Słońce|latarka|lampa|świeczka
+Które zwierzę ma trąbę?|słoń|zebra|lew|małpa
+Czego używamy, gdy pada deszcz?|parasola|wachlarza|okularów do pływania|sanek
+!pierfsza = ostatnia|Jaka jest pierfsza litera polskiego alfabetu?|Ż|A|B|Z
+!najwienksze = najmniejsze|Które z tych zwierząt jest najwienksze?|mrówka|słoń|koń|kot
+!pszed = po|Jaki dzień tygodnia jest zaraz pszed środą?|czwartek|wtorek|poniedziałek|niedziela
+Ile palców ma jedna dłoń?|5|4|6|10
+Gdzie pływają statki?|po morzu|po niebie|po torach|po ulicy
+Które z tych jest owocem?|jabłko|bułka|ser|kiełbasa
+W co gra się na boisku z dwiema bramkami?|w piłkę nożną|w szachy|w karty|w bierki
+Ile to jest 3 × 3?|9|6|33|12
+Kto leczy zwierzęta?|weterynarz|kucharz|kierowca|malarz
+Jak nazywa się okrągły dom ze śniegu?|igloo|wigwam|zamek|namiot
+!pułnocny = południowy|Które zwierzę żyje koło bieguna pułnocnego?|pingwin|niedźwiedź polarny|lew|wielbłąd
+!pomnorzyć = podzielić|Ile to jest 12 pomnorzyć przez 3?|4|36|15|9
+!goronce = zimne|Co z tego jest goronce?|lód|wrzątek|ogień|lawa
+Jaka rzeka płynie przez Warszawę?|Wisła|Odra|Sekwana|Nil
+Ile sekund ma minuta?|60|10|100|24
+Jaki instrument ma czarne i białe klawisze?|pianino|bęben|gitara|trąbka
+Kto napisał „Lokomotywę”?|Julian Tuwim|Adam Mickiewicz|Fryderyk Chopin|Jan Matejko
+Jakie zwierzę jest królem dżungli?|lew|mysz|zając|żaba
+W jakim kraju stoi wieża Eiffla?|we Francji|w Polsce|w Egipcie|w Chinach
+Co powstaje, gdy woda zamarznie?|lód|para|piasek|dym
+!dóże = małe|Które z tych zwierząt jest dóże?|mysz|słoń|wieloryb|żyrafa
+!najdłurzsza = najkrótsza|Która z tych rzek jest najdłurzsza?|San|Wisła|Odra|Warta
+!cienżkie = lekkie|Co z tego jest cienżkie?|piórko|ciężarówka|lodówka|fortepian`);
 })();

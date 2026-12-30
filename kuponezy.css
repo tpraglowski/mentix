@@ -66,3 +66,4 @@ body[data-theme="kupon"].playing :is(.g-time, .host-time) { display: none; }
 @media (max-width: 700px) { .kz-grid { grid-template-columns: 1fr; } .kz-stage { padding: 14px; } .kz-q { padding: 18px 22px; border-radius: 30px; } }
 @media (prefers-reduced-motion: reduce) { .kz-wave { display: none; } .kz-lights i, .kz-beam { animation: none; } }
 body[data-theme="kupon"] .pod.p2 .pod-block { background: #5f9dff; } body[data-theme="kupon"] .pod.p3 .pod-block { background: #93bdff; }
+.kz-trick { align-self: center; padding: 10px 24px; border-radius: 18px; background: #ffd93d; color: #4a3500; font-size: clamp(1.1rem, 2vw, 1.7rem); font-weight: 900; animation: kzQ .5s .8s cubic-bezier(.2, 1.4, .4, 1) backwards; }
